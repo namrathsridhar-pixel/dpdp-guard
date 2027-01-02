@@ -32,7 +32,7 @@ def _said(user: dict, job):
         return job()
     except connections.NotAllowed as e:
         may = auth.can(user, "settings.databases")
-        text = str(e) + ("" if may else " Ask an Admin or Engineer to allow it.")
+        text = str(e) + ("" if may else " Ask an Admin to allow it.")
         return JSONResponse({"detail": text, "host": e.server, "may_allow": may}, 400)
     except Stopped as e:
         return JSONResponse({"detail": e.text, "state": e.state or ("reconnect" if e.ended else "")}, 400)

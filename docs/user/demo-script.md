@@ -73,7 +73,7 @@ choose Settings and enter the `academy_reader` password (it is sealed and never 
 | Item | Contents |
 |---|---|
 | Organisation | Academy Learning Platform |
-| People | Asha Rao (Admin), Priya Menon (Compliance manager / DPO), Ravi Kumar (Engineer), Dev Singh (Contributor), Meera Iyer (Viewer / director), used when sign-in is on |
+| People | Asha Rao (Admin), Priya Menon (Privacy officer), Ravi Kumar (Team member, all systems), Dev Singh (Team member, only the learner portal code), Meera Iyer (older role Viewer: reads shared reports), used when sign-in is on |
 | Sources | Academy website (before fix), Academy website (after fix), Learner portal API (sample repository), Academy database (reporting copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
 | Data register and DPDP questionnaire | **Empty after the seed.** Fill them with **Load demo data** (top-right on either page): a scenario fills both pages and adds its database, or "Fill only this page with the Academy example" loads the Academy values into one page |
 | History | 3 scans each of the repository, the SQLite database and both website versions, over the last two months |
@@ -95,13 +95,13 @@ gaps (no Board-complaint line in the notice, security logs not kept a year, nomi
 
 ## 2. What each role sees
 
-Start with `$env:DPDP_SINGLE_USER="0"; $env:DPDP_DEMO_ROLES="1"` to choose a role at sign-in.
+Start with `$env:DPDP_SINGLE_USER="0"; $env:DPDP_DEMO_ROLES="1"` to choose one of the three roles at sign-in. After `demo seed` each role
+is a real person, so an issue that Ravi repaired is accepted by Priya, and nobody accepts their own work.
 
 | Role | Look at |
 |---|---|
-| Compliance manager (Priya) | Home, the profile, the records, requests and breaches, and accepting a repair |
-| Engineer (Ravi) | Systems, the issues under **Mine**, one issue with the line of code or the column, downloads for code tools |
+| Privacy officer (Priya) | Home, the profile, the records, requests and breaches, and accepting a repair |
+| Team member (Ravi) | The shared systems, the issues under **Mine**, one issue with the line of code or the column, downloads for code tools |
 | Admin (Asha) | People, the audit log, connecting a system |
-| Viewer (Meera) | Only the reports that somebody shared |
 
 **Developer's view:** `dpdp-guard scan --repo . --out report` writes the same result as files, and `--fail-on` stops a build.

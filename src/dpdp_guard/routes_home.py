@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage
+from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage, topics
 from .web import deps
 
 router = APIRouter()
@@ -105,9 +105,12 @@ def _seen(i: dict) -> tuple[dict | None, dict | None]:
 def _records(i: dict) -> dict:
     """An issue of your own records in the parts of the same page."""
     words = findings.words()["rules"].get(i["lead"]) or {}
+    words = {**words, **(words.get("maybe") or {})} if i.get("say") else words  # recorded, but not for this system
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
-    parts = policy.where_of(i["lead"])
-    link = f"/records/policies?step={parts}" if parts else "/records/register"
+    link = topics.place_of(i["lead"], i["title"])[1]
+    if i["lead"] in ("POL-005", "REG-003", "REG-006"):
+        link = "/records/vendors"
+    link = i.get("link") or link
     return {
         **dict.fromkeys(("say", "should", "wording", "advice", "file"), ""),
         **{k: [] for k in ("facts", "code", "path", "pages", "also", "columns", "at")},
@@ -118,7 +121,7 @@ def _records(i: dict) -> dict:
         "kind": "records",
         "line": 0,
         "names": [],
-        "say": f"Seen in {', '.join(i['seen_in'])}." if i["seen_in"] else "Your own answer says it.",
+        "say": i.get("say") or (f"Seen in {', '.join(i['seen_in'])}." if i["seen_in"] else "Your own answer says it."),
         "ways": [{"name": "", "best": "", "steps": text or ["Correct the answer, or add what is missing."]}],
         "why": words.get("why") or "",
         "law_of": findings.law(i["lead"], i["refs"]) if i["basis"]["required"] else None,
@@ -135,6 +138,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     detail, row = _seen(i)
     if i["kind"] == "records":
         detail = _records(i)
+    elif detail and i.get("linked"):  # another system of the product has it, or may have it: no question of its own
+        detail |= {"title": i["title"], "result": i["result"], "ask": None}
     elif detail and i["result"] == "fix":  # also when a person confirmed what the scan was not sure about
         detail |= {"result": "fix", "ask": None}
     org = deps.org_of(u)
@@ -151,6 +156,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     return deps.page(
         request,
         "issue.html",
+        here=i["source_id"],
+        open_system=not i["source_id"] or auth.can_source(u, "source.view", i["source_id"]),
         i=i,
         d=detail,
         r=(row or {}).get("report"),
@@ -248,7 +255,9 @@ def _compared(i: dict, user: dict, org: str) -> list[dict]:
     for kind in i["types"]:
         names = set(kind.split("|"))
         mine = [r for r in rows if r["category"] in names]
-        out.append({"type": issues.type_name(kind, labels), "rows": mine})
+        here = [r for r in mine if i["source_id"] in r.get("systems", ()) or not register.says_where(r)]
+        # where entries say their systems, only those of this system speak about it
+        out.append({"type": issues.type_name(kind, labels), "rows": here, "elsewhere": bool(mine and not here)})
     return out
 
 
@@ -427,6 +436,7 @@ def duty(request: Request, oid: str):
         "duty.html",
         d={**d, "changed": law.get("changed")},
         proofs=[e for e in storage.list_evidence() if e["obligation_id"] == oid],
+        other_needed=lambda e: issues.needs_another(u, e.get("created_by_id"), e["created_by"]),
         guide=evidence_guide(oid),
         found=[i for i in every if i["open"] and {*i["rules"]} & {*rules}],
         answers=proof.said_about(oid, sections) if auth.can(u, "register.view") else [],

@@ -17,10 +17,11 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from . import demo, demo_db, policy, register, scenarios, storage
+from . import demo, demo_db, policy, records, register, scenarios, storage, vendors
 
 HOST = "127.0.0.1"
 PARTS = ("all", "register", "policy")
+RECORDS = ("activity", "vendor", "notice")  # the records of activities.py, vendors.py and notices.py: part "register"
 RUNNING = "A scan of the demo database is running. Stop it first."
 PREPARING = "The demo database is being prepared. Wait until it is ready."
 LOAD_ACTIONS = ("register.demo_data", "policy.demo_data", "demo.scenario", "demo.database")
@@ -55,6 +56,8 @@ def _first(conn, loads: list[dict], kind: str, item: str, now: dict | None) -> d
 
 
 def _same(kind: str, now: dict, loaded: dict) -> bool:
+    if kind in RECORDS:
+        return records.mark(now) == records.mark(loaded)
     if kind == "register":
         return _fields(now) == _fields(loaded)
     return now["value"] == loaded["value"]
@@ -69,6 +72,45 @@ def put_entry(conn, rec: dict, actor: str, org_id: str, now: dict | None = None)
     storage.demo_load_add(conn, "register", rid, _fields(rec), before, actor, org_id)
 
 
+def remember(conn, kind: str, item: str, body: dict, actor: str, org_id: str):
+    """An activity, a vendor or a notice belongs to the demo. body: as the demo made it. When a person changed it since,
+    it counts as changed: it stays, and the page asks."""
+    storage.demo_load_add(conn, kind, item, body, None, actor, org_id)
+
+
+def _called(now: dict) -> str:
+    return str(now.get("name") or now.get("purpose") or "No name")
+
+
+def _records(conn, org_id: str) -> dict[str, dict]:
+    """{kind: {ID: what a person said}} of the records, as the demo compares them."""
+    from . import activities, notices
+
+    return {
+        "activity": {a["id"]: activities.said_only(a) for a in activities._read(conn, org_id)},
+        "vendor": {v["id"]: vendors.said_only(v) for v in vendors._read(conn, org_id)},
+        "notice": {n["id"]: notices.said_only(n) for n in notices._read(conn, org_id)},
+    }
+
+
+def _drop(conn, kind: str, item: str, actor: str, org_id: str):
+    from . import activities, notices
+
+    {"activity": activities.drop, "vendor": vendors.drop, "notice": notices.drop}[kind](conn, item, actor, org_id)
+    if kind == "activity":  # what stands in the place of its demo entries afterwards is the owner's, and counts
+        conn.execute("DELETE FROM register_moved WHERE org_id=? AND activity_id=?", (org_id, item))
+
+
+def _make_way(conn, actor: str, org_id: str):
+    """Another demo comes: the records of the one before go, when nobody changed them. The owner's own ones stay."""
+    own = _records(conn, org_id)
+    for x in storage.demo_loads(conn, org_id):
+        if x["kind"] in RECORDS:
+            if (now := own[x["kind"]].get(x["item"])) and _same(x["kind"], now, x["loaded"]):
+                _drop(conn, x["kind"], x["item"], actor, org_id)
+            storage.demo_load_close(conn, x["id"])
+
+
 def put_answer(conn, section: str, value, actor: str, org_id: str):
     """Load the answers of one step. Answers that are the same already are the owner's and are not remembered."""
     rows = storage.as_it_stands(conn, "policy_profile", org_id)
@@ -77,11 +119,14 @@ def put_answer(conn, section: str, value, actor: str, org_id: str):
         before = _first(conn, storage.demo_loads(conn, org_id), "policy", section, now)
         loaded = {"value": json.dumps(value, sort_keys=True)}
         storage.demo_load_add(conn, "policy", section, loaded, before, actor, org_id)
+        if section == "processors":
+            vendors.forget(conn, org_id)
 
 
 def fill(conn, rows: list[dict], answers: dict, actor: str, org_id: str):
     """Load a whole register and the answers. The rows that make way are kept in the list, each with the new entry of
     the same type; one without such an entry gets a line of its own."""
+    _make_way(conn, actor, org_id)
     loads, waiting = storage.demo_loads(conn, org_id), []
     for r in storage.as_it_stands(conn, "data_register", org_id):
         if first := _first(conn, loads, "register", r["id"], _entry(r)):
@@ -157,7 +202,14 @@ def _as_loaded(conn, row: dict, loaded: dict) -> bool:
     n = lambda sql, *a: conn.execute("SELECT COUNT(*) FROM " + sql, a).fetchone()[0]
     scans, sid = _scans(conn, row["id"]), row["id"]
     said = n("column_answers WHERE source_id=?", sid) + n("place_work WHERE target=?", "source:" + sid)
-    said += n("grants WHERE scope_type='source' AND scope_id=?", sid) + n("schedules WHERE source_id=?", sid)
+    made_up = [sub for sub, *_ in demo.PEOPLE]  # the seed shares its own systems with its own people: no decision
+    said += n(
+        "grants WHERE scope_type='source' AND scope_id=? AND user_id NOT IN "
+        f"(SELECT id FROM users WHERE sub IN ({','.join('?' * len(made_up))}))",
+        sid,
+        *made_up,
+    )
+    said += n("schedules WHERE source_id=?", sid)
     for table in ("place_checks", "finding_reviews", "resolutions"):
         said += sum(n(f"{table} WHERE scan_id=?", s) for s in scans)
     return sorted(scans) == sorted(loaded["scans"]) and not said
@@ -182,7 +234,9 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
     sources = {r["id"]: r for r in storage.as_it_stands(conn, "sources", org_id)}
     rows, answers = dict(had), dict(said)
     w: dict[str, Any] = {"close": [], "changed": [], "looks": [], "sources": [], "newer": 0, "hosts": []}
-    wanted = lambda kind: what in ("all", kind)
+    wanted = lambda kind: what in ("all", "register" if kind in RECORDS else kind)
+    own = _records(conn, org_id)
+    w["records"] = []
 
     ours, stays, back = {x["item"] for x in loads if x["kind"] == "register"}, set(), set()
 
@@ -199,7 +253,7 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
         kind, item = x["kind"], x["item"]
         if kind == "host" or not wanted(kind):
             continue
-        now = {"register": rows, "policy": answers, "source": sources}[kind].get(item)
+        now = ({"register": rows, "policy": answers, "source": sources} | own)[kind].get(item)
         if now and x["loaded"]:
             same = _as_loaded(conn, now, x["loaded"]) if kind == "source" else _same(kind, now, x["loaded"])
             if not same and _key(kind, item, now) not in changed:
@@ -213,6 +267,9 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
             rows.pop(item, None)
             if x["before"]:
                 put_back(x["before"], x["at"] or 0.0)
+        elif kind in RECORDS and now:
+            own[kind].pop(item)
+            w["records"].append({"kind": kind, "item": item, "name": _called(now)})
         elif kind == "policy" and x["before"]:
             answers[item] = x["before"]
         elif kind == "policy":
@@ -373,6 +430,13 @@ def _titles() -> dict[str, str]:
     return out
 
 
+RECORD_WORDS = {
+    "activity": ("activity", "activities"),
+    "vendor": ("vendor", "vendors"),
+    "notice": ("notice", "notices"),
+}
+
+
 def count(n: int, one: str, many: str = "") -> str:
     """ "1 entry", "2 entries": the number with the right word."""
     return f"{n} {one if n == 1 else many or one + 's'}"
@@ -388,12 +452,13 @@ def _named(w: dict, org_id: str) -> dict:
     def name(x):
         if x["kind"] == "register":
             return entry(x["now"])
-        return titles.get(x["item"], x["item"]) if x["kind"] == "policy" else x["now"]["name"]
+        return titles.get(x["item"], x["item"]) if x["kind"] == "policy" else _called(x["now"])
 
     by_name = lambda items: sorted(items, key=lambda x: x["name"])
     out = {
         "register": sorted(map(entry, w["register"])),
         "policy": steps(w["policy"]),
+        "records": {k: sorted(x["name"] for x in w["records"] if x["kind"] == k) for k in RECORDS},
         "sources": [{"name": s["name"], "scans": w["scans"][s["id"]], "kind": s["kind"]} for s in w["sources"]],
         "back_register": sorted(map(entry, w["back_register"])),
         "back_policy": steps(w["back_policy"]),
@@ -408,6 +473,7 @@ def _named(w: dict, org_id: str) -> dict:
     db = all(s["kind"] == "database" for s in out["sources"])
     gone = [
         out["register"] and count(len(out["register"]), "register entry", "register entries"),
+        *(n and count(len(n), one, many) for n, one, many in ((out["records"][k], *RECORD_WORDS[k]) for k in RECORDS)),
         out["policy"] and "answers in " + count(len(out["policy"]), "step"),
         out["sources"]
         and count(len(out["sources"]), "demo database" if db else "demo source")
@@ -448,14 +514,17 @@ def remove(actor: str, org_id: str = "default", what: str = "all", changed=(), l
                 storage.source_drop(conn, sid, org_id)
             for rid, row in sorted(w["put_register"].items(), key=lambda x: x[1] is not None):  # first make room
                 storage.register_restore(conn, rid, row, actor, org_id)
+            for x in w["records"]:
+                _drop(conn, x["kind"], x["item"], actor, org_id)
             for section, row in w["put_policy"].items():
                 storage.policy_restore(conn, section, row, org_id)
+            vendors.forget(conn, org_id)
             for host in w["hosts"]:
                 conn.execute("DELETE FROM db_hosts WHERE host=?", (host,))
             for load_id in w["close"]:
                 storage.demo_load_close(conn, load_id)
             done = [len(w["register"]), len(w["policy"]), len(w["sources"]), sum(w["scans"].values())]
-            if any(done) or w["close"]:
+            if any(done) or w["close"] or w["records"]:
                 back = len(w["back_register"]) + len(w["back_policy"])
                 words = ("register entries", "policy sections", "sources", "scans", "restored", "kept")
                 numbers = [*done, back, len(w["changed"]) + len(w["looks"])]

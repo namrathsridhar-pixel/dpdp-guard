@@ -67,14 +67,16 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
     return None
 
 
-def website_url_error(url: str) -> str | None:
-    """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
+def website_url_error(url: str, ours: bool = False) -> str | None:
+    """ours: for My organisation, where an Admin can allow an internal website (inside.py). Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
         return "This looks like a code repository link. Choose 'Code repository' and paste it in the repository box, or enter the website address here."
     from ..scanners.website import INSIDE, inside_a_network, prepare_url
 
     try:
-        if inside_a_network(prepare_url(url)):
+        from .. import inside
+
+        if inside_a_network(prepare_url(url)) and not (ours and inside.for_website(prepare_url(url))):
             return INSIDE  # said in the form: a scan would start and then fail
     except ValueError as e:
         return str(e)

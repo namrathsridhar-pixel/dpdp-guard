@@ -704,6 +704,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
         if str(v).isdigit() and int(v) > 0
     }
     uses = policy.get("retention_uses") or {}  # types that are recorded more than once, each use with its own limit
+    other, holds = set(policy.get("retention_elsewhere") or ()), policy.get("holds") or {}
     as_said = lambda d: d.isoformat() if backend == "sqlite" else d
     ago = lambda n: date.today() - timedelta(days=n)
     for key, cl in cols.items() if days else ():
@@ -739,6 +740,12 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             # older than the limit of one use, but not of another: a scan cannot know which use a row belongs to
             short = older(ago(lowest)) if not n and lowest < keep else 0
             limit = lowest if short else keep
+            # older than every period of your own: only a law still keeps these rows, and for its own purpose only
+            own = lambda c, several=several: max(
+                [u["days"] for u in several.get(c, ()) if u["days"] and not u.get("law")]
+                or [0 if c in several else days[c]]
+            )
+            for_law = bool(short) and limit >= max(own(c) for c in cats)
             # Rule 8(3) may ask to keep rows that are not one year old yet
             young = bool(n or short) and ago(limit) > a_year_ago() and older(a_year_ago()) == 0
         except Exception as e:
@@ -753,9 +760,13 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has a use without a limit that a scan can check"
         elif len({days[c] for c in cats}) > 1:
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
+        elif cats & other:
+            out["open"]["DB-RET-002"] = (
+                f"The data in {key[1]} is recorded for other systems only, so no period is for it"
+            )
         if unreadable or age["edited"] or len({days[c] for c in cats}) > 1:
             out["unsettled"].add(key)
-        elif any(not u["days"] for c in several for u in several[c]):
+        elif cats & other or any(not u["days"] for c in several for u in several[c]):
             out["unsettled"].add(key)
         checked = {
             "table": key,
@@ -765,10 +776,14 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             "count": n or short,
         }
         checked |= {"uses": _uses_said(several, keep, limit)} if several else {}
-        checked |= {"under_a_year": True} if young else {"several_uses": True} if short else {}
+        why = "under_a_year" if young else "for_law" if for_law else "several_uses" if short else ""
+        checked |= {why: True} if why else {}
+        checked |= (
+            {"hold": said} if (said := "; ".join(dict.fromkeys(holds[c] for c in sorted(cats) if c in holds))) else {}
+        )
         out["retention"].append(checked)
     # rows that are too old for every use, and older than one year, lead
-    out["retention"].sort(key=lambda r: bool(r.get("under_a_year") or r.get("several_uses")))
+    out["retention"].sort(key=lambda r: any(r.get(k) for k in ("hold", "under_a_year", "for_law", "several_uses")))
     return out
 
 
@@ -1666,6 +1681,24 @@ def _scan(
             }
         )
         where = {"file": f"{label}/{name}", "table": name}
+        kinds = sorted({c["category"] for c in columns if c.get("category")} - {"ISSUED_ID", "DEVICE_ID"})
+        if (readers.get(key) or {}).get("everyone") and (len(kinds) > 1 or set(kinds) - {"NAME", "LOCATION", "DOB"}):
+            signals.append(
+                {
+                    "rule_id": "DB-SEC-006",
+                    "confidence": "Possible",
+                    "evidence": {
+                        **where,
+                        "column": next(c["name"] for c in columns if c.get("category") in kinds),
+                        "categories": kinds,
+                        "where": [name],
+                        "snippet": f"{name}: the right to read was given to every account (PUBLIC)",
+                        "weak": True,
+                        "reason": "The right is a fact. Whether the database has accounts that should not read it, a person "
+                        "knows.",
+                    },
+                }
+            )
         issued = [c["name"] for c in columns if c["category"] == "ISSUED_ID"]
         if issued:
             signals.append(
@@ -1949,13 +1982,15 @@ def _scan(
             if r["count"]:
                 tname, young = r["table"][1], bool(r.get("under_a_year"))
                 uses = f" {r['uses']}" if r.get("uses") else ""
-                several = bool(r.get("several_uses"))
+                several, for_law = bool(r.get("several_uses")), bool(r.get("for_law"))
                 about = f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})"
-                what = "the shorter limit" if several else "the declared retention"
+                what = "the shorter limit" if several else "your own limit" if for_law else "the declared retention"
                 said = f"{r['count']:,} rows in {tname} are older than {what} of {about}" + ("." if uses else "")
                 if young:
                     said = f"{r['count']:,} rows in {tname}, {', '.join(r['categories'])} (by {r['column']}). "
                     said += UNDER_A_YEAR.format(r["days"])
+                if r.get("hold"):
+                    said += f"{'' if said.endswith('.') else '.'} {ON_HOLD.format(r['hold'])}"
                 signals.append(
                     {
                         "rule_id": "DB-RET-002",
@@ -1968,6 +2003,8 @@ def _scan(
                             "weak": True,
                             **({"under_a_year": True, "why": UNDER_A_YEAR.format(r["days"])} if young else {}),
                             **({"several_uses": True, "why": OF_ONE_USE} if several else {}),
+                            **({"for_law": True, "why": FOR_A_LAW} if for_law else {}),
+                            **({"hold": True, "why": ON_HOLD.format(r["hold"])} if r.get("hold") else {}),
                             "reason": "Check first whether the purpose has ended and whether Rule 8(3) or another law requires you to keep them.",
                             "categories": r["categories"],
                         },
@@ -2289,6 +2326,13 @@ def _scan(
             else "Values are not read in this mode, so message templates were not looked at."
         )
         nothing_to_ask.append("DB-SEC-005")
+    if "DB-SEC-006" not in {s["rule_id"] for s in signals}:
+        unproven["DB-SEC-006"] = (
+            "No table with personal data is open to every account."
+            if readers
+            else "This account may not see who can read the tables."
+        )
+        nothing_to_ask.append("DB-SEC-006")
     if part or refused:  # these rows can hold anything: nothing passes or "does not apply". What failed stays failed
         asked = {"DB-SEC-004": test_copy, "DB-RET-002": bool(policy.get("retention_days"))}
         asked["DB-CON-001"] = "DB-CON-001" not in skipped
@@ -2428,6 +2472,8 @@ def _scan(
 
 UNDER_A_YEAR = "These rows are older than your own limit of {} days, but younger than one year. Rule 8(3) may ask you to keep them."
 OF_ONE_USE = "These rows are older than the limit of one use of this data, but not of another."
+FOR_A_LAW = "These rows are older than your own limit. Only a law still keeps them, and for its own purpose only."
+ON_HOLD = "A legal hold keeps this data: {}."
 WHY = {
     "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",

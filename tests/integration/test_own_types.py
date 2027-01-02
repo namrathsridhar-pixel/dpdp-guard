@@ -17,7 +17,7 @@ def test_add_use_and_remove_your_own_type(env):
     _, _, storage = env
     member(storage, "asha", [])
     c = as_user(env, member(storage, "cara", ["compliance_manager"])["id"])
-    assert "Not in the list? Add a data type" in c.get("/records/register").text
+    assert "Not in the list? Add a data type" in c.get("/records/register/entries").text
     html = c.post("/register/types", data={**FORM, "examples": "LN-481516\nwrong-481516"}).text
     assert "Not saved yet" in html and "does not match example 2" in html and "wrong-481516" not in html
     assert not storage.custom_types()

@@ -4,6 +4,8 @@ import importlib
 
 import pytest
 
+from dpdp_guard import topics
+
 pytestmark = pytest.mark.slow  # needs a browser
 SAYS = "only the support team does this"
 BASIS = "contract with the customer"
@@ -49,46 +51,64 @@ def fits(page) -> bool:
     return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_a_question_without_javascript(site, phone):
+def test_a_topic_without_javascript(site, phone):
     url, storage = site
     page = phone(js=False)
-    page.goto(url + "/policy?step=rights")
-    box = page.locator("textarea[name=access_other]")
-    assert not box.is_visible()
-    page.locator("#q-access label.o").click()
-    assert box.is_visible()
-    box.fill(SAYS)
-    page.get_by_role("button", name="Save and continue").click()
-    assert storage.policy_get()["rights"]["access_other"] == SAYS
-    page.goto(url + "/policy?step=rights")
-    assert box.is_visible() and box.input_value() == SAYS
+    page.goto(url + "/records/policies")
+    page.get_by_role("link", name="Requests and complaints").click()
+    page.locator("#q-ways label", has_text="By hand").first.click()
+    page.locator("input[name=see-who]").fill(SAYS)
+    page.get_by_role("button", name="Save").click()
+    assert storage.policy_get()["rights"]["access"] == "Yes"
+    page.goto(url + "/records/policies?topic=requests")
+    assert page.locator("input[name=see-who]").input_value() == SAYS
 
 
-def test_a_question_with_the_keyboard_on_a_phone(site, phone):
+def test_a_topic_with_the_keyboard_on_a_phone(site, phone):
     url, storage = site
     page = phone()
-    for step in ("organisation", "rights", "processors", "purposes", "review"):
-        page.goto(f"{url}/records/policies?step={step}")
-        assert fits(page), step
-    page.goto(url + "/policy?step=rights")
-    page.focus("#q-access input[value=Yes]")
-    for _ in range(3):
-        page.keyboard.press("ArrowRight")  # Yes, No, Not sure, Other
+    for topic in topics.TOPIC:
+        page.goto(f"{url}/records/policies?topic={topic}")
+        for more in page.locator("details summary").all():
+            more.click()
+        assert fits(page), topic
+    page.goto(url + "/records/policies?topic=requests")
+    who = page.locator("input[name=see-who]")
+    assert not who.is_visible()  # "who" is asked only when somebody does it by hand
+    page.focus("#q-ways input[name=see][value=product]")
+    page.keyboard.press("ArrowRight")
+    assert who.is_visible()
     page.keyboard.press("Tab")
-    page.keyboard.type("yes")
-    assert page.locator("#q-access .own [data-n]").inner_text() == "3 of 300 characters"
-    page.get_by_role("button", name="Save and continue").click()
+    page.keyboard.type(SAYS)
+    page.focus("input[name=reply_days]")
+    page.keyboard.type("two weeks")
+    page.keyboard.press("Enter")
     page.wait_for_selector("[role=alert]")
-    assert page.evaluate("document.activeElement.name") == "access_other"  # the place to correct
-    page.get_by_role("button", name="Choose Yes").click()
-    page.wait_for_selector("[role=alert]", state="detached")
-    assert storage.policy_get()["rights"]["access"] == "Yes"
+    assert who.input_value() == SAYS and page.locator("[aria-invalid=true]").get_attribute("name") == "reply_days"
+    page.fill("input[name=reply_days]", "14")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("[role=status]")
+    saved = storage.policy_get()
+    assert saved["rights"]["access"] == "Yes" and saved["contacts"]["response_days"] == 14
+
+
+def test_not_yet_and_a_date_take_each_other_away(site, phone):
+    url, _ = site
+    page = phone()
+    page.goto(url + "/records/policies?topic=security")
+    day, not_yet = page.locator("[name=access_checked]"), page.locator("[name=access_checked-pick]")
+    day.fill("2026-12-01")
+    not_yet.check()
+    assert day.input_value() == ""
+    day.fill("2026-12-02")
+    day.blur()
+    assert not not_yet.is_checked()
 
 
 def test_the_legal_basis_in_the_dialog(site, phone):
     url, storage = site
     page = phone()
-    page.goto(url + "/register")
+    page.goto(url + "/records/register/entries")
     page.locator(".reg-actions [data-open=p-new]").click()
     d = page.locator("#p-new")
     d.locator("select[name=category]").select_option("EMAIL")
@@ -126,7 +146,7 @@ def test_the_legal_basis_in_the_dialog(site, phone):
 WIDE = "* { font-family: 'DejaVu Sans' !important; letter-spacing: .09em !important }"
 
 
-@pytest.mark.parametrize("path, tab", [("/systems/new", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/systems", ""), ("/issues", "")])  # fmt: skip
+@pytest.mark.parametrize("path, tab", [("/systems/new", t) for t in ("website", "repo", "database", "files")] + [("/records/policies?topic=requests", ""), ("/register", ""), ("/systems", ""), ("/issues", "")])  # fmt: skip
 def test_no_page_scrolls_sideways_on_a_phone_with_wide_letters(site, phone, path, tab):
     url, _storage = site
     page = phone()

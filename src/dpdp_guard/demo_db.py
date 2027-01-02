@@ -26,7 +26,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from . import scenarios
+from . import childenv, scenarios
 
 log = logging.getLogger("dpdp_guard")
 READER = "academy_reader"
@@ -130,7 +130,7 @@ def _records(conn, scenario, actor, org_id) -> bool:
     """Fill the data register and the DPDP questionnaire to match, only when they are empty or hold the other scenario's
     demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
     demo's own register rows still make way."""
-    from . import demo_data, storage
+    from . import demo_data, storage, topics
 
     plain = lambda rows: sorted(tuple(str(r.get(k) or "") for k in scenarios._KEYS) for r in rows)
     same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
@@ -139,6 +139,7 @@ def _records(conn, scenario, actor, org_id) -> bool:
     if mine and plain(mine) not in [plain(scenarios.register_rows(s)) for s in scenarios.SCENARIOS]:
         return False
     edited = policy and not any(all(same(v, p.get(k)) for k, v in policy.items()) for p in scenarios.POLICY.values())
+    edited = edited or any(x["facts"] for x in topics._rows(conn, org_id).values())
     if edited and not mine:
         return False
     answers = {} if edited else scenarios.POLICY[scenario]
@@ -177,7 +178,7 @@ def folder() -> Path:
 
 def _call(program: str, *args, timeout=120) -> int:
     """Run initdb or pg_ctl quietly. No pipes: the server would inherit them and the call would never end."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    env = childenv.plain()
     extra = {"creationflags": 0x08000200} if os.name == "nt" else {}  # no window; its own Ctrl+C group
     quiet = subprocess.DEVNULL
     cmd = [str(tools() / program), *map(str, args)]

@@ -56,6 +56,9 @@ def _match(cond: dict, answers: dict):
 def applicability(oid: str, answers: dict) -> dict:
     """{'state': applies|not_applicable|unknown, 'reason', 'ref', 'missing': [question ids]}."""
     ap = rulepack.load()["applicability"]
+    answers = {
+        k: "yes" if v is True else "no" if v is False else v for k, v in (ap.get("defaults") or {}).items()
+    } | answers
     security = set(ap.get("security_duties", []))
     missing = []
     for t in ap["triggers"]:

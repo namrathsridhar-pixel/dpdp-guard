@@ -76,7 +76,9 @@ english_words: ['the', 'and', 'of', 'to', 'your', 'we', 'you', 'for', 'in', 'is'
 board: ['डेटा संरक्षण बोर्ड', 'data protection board']
 # A complaint to the Board, in the sentence that names it. The link must lead to a government site.
 board_complaint: '\b(?:complain\w*|approach|escalate\w*)\b|शिकायत'
-dpo_role: ['data protection officer', 'grievance officer', 'privacy officer', 'dpo', 'शिकायत अधिकारी']
+dpo_role: ['data protection officer', 'privacy officer', 'dpo']
+# Somebody for complaints. Section 8(9) asks for somebody who answers questions, so this name alone is a question
+complaint_role: ['grievance officer', 'grievance redressal officer', 'शिकायत अधिकारी']
 contact_generic: ['contact us', 'get in touch', 'reach us']
 grievance: ['grievance redressal', 'grievance officer', 'raise a grievance', 'submit a grievance', 'grievance', 'शिकायत']
 grievance_generic: ['complaint', 'complaints', 'feedback']
@@ -236,6 +238,43 @@ notice_language:
   same_data: ['(?:we|it|this|these|they|the (?:data|information|details)|(?:your|such) (?:data|information|details))\b']
   invites: ['\b(?:contact|write|e-?mail|mail|visit|call|send|submit|reach|use|click|go to|log ?in|open)\b', 'https?:', '@', 'ईमेल', 'लिखें', 'संपर्क']
   call: ['\b(?:call|phone|tel|telephone|helpline|contact|whatsapp|mobile|toll)\b', 'फ़ोन', 'फोन', 'कॉल', 'संपर्क']
+  # s.8(9): who answers questions about personal data. Each list takes one kind of look-alike away
+  question: ['\b(?:questions?|quer(?:y|ies)|enquir(?:y|ies)|inquir(?:y|ies))\b', 'प्रश्न', 'सवाल', 'पूछताछ']
+  question_goes: ['\b(?:if|should|do|in case|when(?:ever)?) (?:you|there)\b[^.?]{0,30}\b(?:have|are)\b', '^\W*(?:have|got|any)\b', '\bto ask (?:us )?(?:a|any) $',
+    '\b(?:for|with|any|all|answers|handles|takes|looks after|replies to|answer|send) (?:(?:any|all|your|the|other|further|more|such|of|privacy|data|protection|personal|job|order|information|clarifications?|concerns?|comments?|complaints?|feedback|or|and)[ -]){0,5}$',
+    '^\W*(?:(?:any|all|more|further|privacy|data|protection|personal|information|related)\W+){0,4}$', '[^\x00-\x7f]']
+  question_about: ['^\W{0,2}(?:or \w+ |and \w+ |, \w+ )?(?:you (?:may |might )?have )?(?:about|regarding|on|concerning|relating to|related to|with respect to|with regard to|in relation to|in respect of|as to|around)\b']
+  question_ends: ['[;:?!।]|\.(?:\s|$)|,? (?:please|kindly|you (?:can|may|should)|write|contact|e-?mail|mail|call|reach|send|get in touch|drop|visit|read|see|go to|go|use (?=https?:)|are|is|can|may|should|will|to|at)\b|,\s*(?:our|we|the)\b']
+  about_data: ['\bpersonal (?:data|information|details)\b(?! (?:form|card|sheet|pack|plan|shop|course|book)s?\b)', '\byour (?:own )?(?:data|information)\b(?! (?:plan|pack|usage|balance|limit|roaming|recharge|card|centre|center|cable|backup|transfer)s?\b)',
+    '\bprivacy\b(?!(?: |-)(?:screen|glass|film|curtain|filter|fence|window|cabin|pod|booth|protector|panel|setting)s?\b)', '\bdata (?:protection|privacy)\b', '\bthis (?:policy|notice|statement)\b',
+    '\b(?:how|why|where) (?:we|your data)\b.{0,40}\b(?:your|data)\b', 'व्यक्तिगत (?:डेटा|जानकारी)', 'निजी (?:डेटा|जानकारी)', 'आपके डेटा', 'गोपनीयता']
+  # about_goods beside personal data is no clear answer; the more general words of about_other are
+  about_goods: ['\b(?:orders?|deliver\w*|shipping|shipments?|payments?|billing|bills?|invoices?|refunds?|returns?|jobs?|careers?|vacanc\w+|recruit\w*|applications?|products?|bookings?|tickets?|courses?|admissions?|exams?|press|media|investors?|sales|pric\w+|partnerships?|wholesale|warrant\w+|loans?|claims?|premiums?|appointments?|membership|subscriptions?|offers?|stores?|franchis\w+|tax|gst)\b',
+    'ऑर्डर', 'भुगतान', 'नौकरी', 'डिलीवरी', 'रिफंड', 'उत्पाद']
+  # Every word of what the questions are about must be one of these: "this notice" counts, "this notice of meeting" does not
+  about_words: ['^(?:this|these|our|the|your|my|own|an?|any|all|of|and|or|how|why|what|which|where|when|we|us|you|it|they|them|is|are|be|being|has|have|been|do|about|with|by|to|in|on|under|for|that|here|above|data|personal|information|details|privacy|policy|notice|statement|practices?|rights?|protection|process(?:es|ed|ing)?|us(?:e|es|ed|ing|age)|collect(?:s|ed|ion|ing)?|handl(?:e|es|ed|ing)|stor(?:e|es|ed|age|ing)|shar(?:e|es|ed|ing)|ke(?:ep|eps|pt|eping)|h(?:old|olds|eld|olding)|protect(?:s|ed|ing)?|treat(?:s|ed|ment)?|delet(?:e|es|ed|ion|ing)|eras(?:e|ed|ure)|correct(?:ed|ion)?|access|consent|withdraw(?:al)?|retention|retained|secur(?:e|ity)|safe(?:ty)?|child|children|dpdp|act|relat(?:ed|ing)|concerning|respect|regard|matters?|concerns?|s)$']
+  about_before: ['(?:privacy|data protection|data privacy|personal (?:data|information))(?:[ -]related)?[ -]$', '[^\x00-\x7f]']
+  then_sent: ['^\W*(?:(?:are|is|can|may|should|will)\b(?! (?:also )?(?:be )?(?:sent|addressed|directed|e-?mailed|mailed|raised with|answered by|handled by|made to|taken by|welcome)\b))']
+  about_other: ['\b(?:technical|general|other|accounts?|website|app)\b']
+  # a question to you, a list of answers, or a place where nobody answers
+  not_an_invitation: ['\b(?:we|they|i) (?:ask|have|receive|get|store|keep|collect|use)\b(?! no\b)[^.]{0,25}\b(?:questions?|quer(?:y|ies)|enquir(?:y|ies))\b', '\btrain(?:s|ed|ing)?\b', '\bspeak to your\b',
+    '\b(?:asks?|asked|asking) (?:you|for|her|him|them)\b', '\bfrequently asked\b', '\bfaqs?\b', '\bsecurity questions?\b', '\b(?:survey|questionnaire|quiz|webinar|newsletter|podcast|chatbot|subscribe|download|exam)\b', '\b(?:forward|pass(?:ed)? on|redirect)\w*\b',
+    '\b(?:answered|discussed|explained|covered) (?:in|on|under|by|at)\b', '\bwe (?:may|might|can|will|could) (?:contact|call|e-?mail|write|send|ask)\b', '\bfor example\b', '\bsuch as\b.{0,20}$',
+    '\b(?:for|if you are|if you''re) (?:an? |our |all )?(?:job )?(?:candidates?|applicants?|employees?|staff|vendors?|suppliers?|investors?|shareholders?|journalists?)\b']
+  harmless_in_question: ['\b(?:do not|don[''’]t|never) hesitate\b', '\b(?:do|does|will) not charge\b', '\b(?:no|without(?: any)?) (?:charge|fee|cost)s?\b', '\bnot (?:yet )?(?:answered|covered|explained) (?:here|above|below|in this|by this)\b', '\bno later than\b', '\bno(?:t)? more than\b']
+  nobody_answers: ['\bmust be (?:sent|made|asked)\b', '\bonly (?:by|in|at)\b', '\b(?:no|not|never|cannot|can ?not|nobody|unable|neither|nor|stopp?ed|closed|discontinued|ignored?|unmonitored|no-?reply|only after|coming soon|planned|soon|next (?:month|year)|will be (?:appointed|available|announced|published|added)|used to|until|refuse\w*|declin\w+|reject\w*)\b', 'n[''’]t\b', 'नहीं', 'जल्द']
+  other_company: ['\b(?:held|collected|processed|kept|used|handled|stored|managed|run|operated) by (?!us\b|our\b|this\b|you\b)', '\b(?:partners?|vendors?|providers?|third[- ]part(?:y|ies)|sellers?|merchants?|gateways?|couriers?|banks?|insurers?|advertisers?|(?:sub-?)?processors?|affiliates?|parent company|another company|other (?:compan(?:y|ies)|websites?|sites?|apps?))\b',
+    '\b(?:their|its) (?:own )?(?:privacy|data|notice|policy|team|website|officer|contact)\b', '(?-i:\b(?!We\b|Our\b|You\b|Your\b|This\b|It\b|The\b)[A-Z][\w&]+[''’]s) (?:own )?(?:privacy|personal|data|use|notice|policy|handling|processing|team)\b',
+    '\b(?:how|what|why|that|which|where) (?-i:(?!We\b|Our\b|You\b|Your\b|This\b|It\b|The\b)[A-Z]\w+)', '\b(?:regulator|data protection board|authorit(?:y|ies)|ombudsman|government|police|ministry|court)\b']
+  # the sentence after a question, when it says where to write and nothing else
+  then_write: ['^\W*(?:(?:please|kindly|just|simply|then|you (?:can|may)) )*(?:contact|write|e-?mail|mail|call|reach|send|use|ask|drop)\b', '^\W*(?:our|the) (?:\w+ ){1,4}(?:answers?|helps?|replies)\b', 'लिखें', 'संपर्क']
+  asks_first: ['\?\W*$', '^\W*(?:if|should|for|in case|any|questions?|queries)\b', '[^\x00-\x7f]']
+  one_more_aim: ['\b(?:to|for) (?!us\b|our\b|the\b|him\b|her\b|them\b|this\b|an answer\b|help\b|more\b|[\w.+-]+@)[a-z]+\b']
+  our_own: ['\b(?:us|our|ours|we)\b', 'हम']
+  back_to: ['\b(?:this|the same|the above|that) (?:address|e-?mail|number|person|officer|contact)\b', '\b(?:he|she|they|him|her|them|who|same|above|also)\b']
+  other_mailbox: ['^(?:no-?reply|donotreply|orders?|sales|jobs?|careers?|hr|recruit\w*|press|media|news\w*|events?|marketing|billing|payments?|accounts?|invoices?|refunds?|returns?|investors?|partners?|webmaster|abuse|admissions?)\b']
+  privacy_mailbox: ['\b(?:privacy|dpo|data[._-]?(?:protection|privacy)|personal[._-]?data)\b']
+  contact_page: ['\b(?:contact\w*|dpo|support|enquir\w*|quer\w+|ask|grievance)\b']
   reply: ['\b(?:respond|response|reply|replies|resolved?|resolution|redress|acknowledge|address(?:ed)?|answer(?:ed)?|get back|within)\b', 'जवाब', 'उत्तर', 'के भीतर']
   # s.6(1): consent is a clear affirmative action. Visiting a site is not one.
   consent_by_use: ['\bby (?:visiting|using|accessing|browsing|continuing|entering)\b[^.]{0,80}\b(?:you|user)\b(?:(?!\bnot\b|\bcan (?:also |then |now |easily )?(?:consent|agree|accept)\b)[^.]){0,40}\b(?:consent|agree|accept)\b[^.]{0,120}\b(?:privacy|personal|data|information|cookies?|collection|processing)\b',

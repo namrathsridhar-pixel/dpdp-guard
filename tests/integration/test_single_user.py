@@ -100,4 +100,4 @@ def test_a_database_on_this_computer_needs_no_permission_and_another_server_stil
 def test_several_users_keep_the_list_for_every_server(owner_app, monkeypatch):
     _, _, app_mod = owner_app
     monkeypatch.setattr(app_mod, "SINGLE_USER", False)
-    assert "Admin or Engineer" in app_mod.db_url_error("postgresql://u:p@127.0.0.1:5432/shop")
+    assert "An Admin can allow it under Allowed servers" in app_mod.db_url_error("postgresql://u:p@127.0.0.1:5432/shop")

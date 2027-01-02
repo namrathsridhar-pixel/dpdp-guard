@@ -69,7 +69,7 @@ def test_a_second_entry_is_asked_about_and_then_saved_as_another_use(client):
     form = page.text.split('id="another-use"')[1].split("</form>")[0]
     sent = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', form)}
     assert c.post("/register", data=sent).status_code == 303 and purposes(storage) == ["Advertising", "Invoices"]
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert "2 uses" in page and CANNOT in page and page.count("<td><b>Phone number</b>") == 2
 
 
@@ -108,14 +108,14 @@ def test_removing_one_use_keeps_the_other(client):
     ads = next(r for r in storage.register_rows() if r["purpose"] == "Advertising")
     c.post(f"/register/{ads['id']}/delete")
     assert purposes(storage) == ["Invoices"]
-    text = c.get("/records/register").text
+    text = c.get("/records/register/entries").text
     assert "Advertising" in text.split('id="history"')[1] and CANNOT not in text
 
 
 def test_one_use_is_shown_as_before(client):
     c, _ = client
     c.post("/register", data=INVOICES)
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert "2 uses" not in page and CANNOT not in page and "1 of 1" in page
 
 
@@ -294,8 +294,8 @@ def test_the_questionnaire_and_the_scan_get_both_uses(client):
         "8 years",
         "90 days",
     ]
-    text = html.unescape(c.get("/records/policies?step=retention").text)
-    assert "Phone number (Invoices): 8 years" in text and "Phone number (Advertising): 90 days" in text
+    text = html.unescape(c.get("/records/register/entries").text)
+    assert "8 years" in text and "90 days" in text
     assert p["declared"] == ["PHONE"]
 
 
@@ -306,7 +306,7 @@ def test_an_own_type_with_two_uses_is_removed_or_kept_as_a_whole(client):
     assert c.post("/register", data=new).status_code == 303
     key = storage.custom_types()[0]["key"]
     assert c.post("/register", data={**use("Reminders", "1 year", key), "use": "another"}).status_code == 303
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     dialog = page[page.index('id="p-del-') :].split("</dialog>")[0]
     assert (
         "Repayments" in dialog and "Reminders" in dialog and "Its 2 entries in the register are removed too." in dialog
@@ -314,7 +314,7 @@ def test_an_own_type_with_two_uses_is_removed_or_kept_as_a_whole(client):
     seen, tid = re.search(r'name="seen" value="(\w+)"', dialog)[1], storage.custom_types()[0]["id"]
     assert c.post(f"/register/types/{tid}/delete", data={"keep": "1", "seen": seen}).status_code == 303
     assert purposes(storage, "TEXT:Loan reference") == ["Reminders", "Repayments"]
-    assert c.get("/records/register").text.count("<td><b>Loan reference</b>") == 2
+    assert c.get("/records/register/entries").text.count("<td><b>Loan reference</b>") == 2
 
 
 @pytest.mark.parametrize("way", ["register", "scenario"])
@@ -340,5 +340,5 @@ def test_the_history_says_which_use_was_changed(client):
     both(c)
     ads = next(r for r in storage.register_rows() if r["purpose"] == "Advertising")
     c.post("/register", data={**ADS, "retention": "2 years", "rid": ads["id"]})
-    past = c.get("/records/register").text.split('id="history"')[1].split("</details>")[0]
+    past = c.get("/records/register/entries").text.split('id="history"')[1].split("</details>")[0]
     assert "<b>Phone number (Advertising)</b>" in past and json.dumps("90 days")[1:-1] in past

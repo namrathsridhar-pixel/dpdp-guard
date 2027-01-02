@@ -11,7 +11,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import auth, file_source, issues, org_profile, places, policy, record, result, steps, storage
+from . import auth, file_source, issues, linked, org_profile, places, policy, record, result, steps, storage
 from .web import deps
 
 router = APIRouter()
@@ -68,7 +68,7 @@ def systems_page(request: Request, error: str = ""):
     numbers: dict[str, list] = {}
     for i in issues.every(org, u):
         numbers.setdefault(i["source_id"], []).append(i)
-    rows = []
+    rows, named = [], {p["id"]: p["name"] for p in storage.products(org)}
     for s in steps.systems(app._visible_sources(u)):
         src = storage.get_source(s["id"], org) or {}
         rows.append(
@@ -76,6 +76,7 @@ def systems_page(request: Request, error: str = ""):
                 **src,
                 **s,
                 "kind_name": KIND[src["kind"]],
+                "product": named.get(src.get("product_id") or "", ""),
                 "n": issues.count(numbers.get(s["id"], [])) if s["last"] else None,
                 "can_run": src["enabled"] and auth.can_source(u, app._scan_perm(src["kind"]), s["id"]),
                 "no_password": src["kind"] == "database"
@@ -136,6 +137,54 @@ def system_page(request: Request, sid: str, scan: str = "", tab: str = "", error
     if not row and runs and runs[0]["status"] not in ("done", "error"):
         return RedirectResponse(f"/scan/{runs[0]['id']}", status_code=303)
     return _result(request, s, _row(request, row["id"]) if row else None, runs, tab, error)
+
+
+@router.post("/systems/{sid}/product")
+async def system_product(request: Request, sid: str):
+    """Which product a system belongs to: one of the list, a new one, or none."""
+    from . import app
+
+    u, s, form = deps.need(request, "source.manage"), app._src_or_404(sid), await request.form()
+    org, name = deps.org_of(u), str(form.get("name") or "").strip()[:120]
+    pid, have = str(form.get("product_id") or ""), storage.products(org)
+    if name:
+        same = next((p["id"] for p in have if p["name"].lower() == name.lower()), None)
+        pid = same or storage.product_save(name, "", "", u["name"], org)
+    elif pid and pid not in {p["id"] for p in have}:
+        raise HTTPException(400, "Choose a product from the list")
+    storage.source_meta(s["id"], u["name"], org, product_id=pid)
+    return RedirectResponse(f"/systems/{sid}#product", status_code=303)
+
+
+@router.post("/systems/{sid}/link")
+async def system_link(request: Request, sid: str):
+    """A person says whether another repository answers for this one. An answer about a repository outside the product also
+    puts it into the product."""
+    from . import app
+
+    u = deps.user_of(request)
+    if not (auth.can(u, "source.manage") or auth.can(u, "finding.not_issue")):
+        deps.need(request, "source.manage")
+    seen = {x["id"]: x for x in app._visible_sources(u)}
+    form, org = await request.form(), deps.org_of(u)
+    other, state = str(form.get("other") or ""), str(form.get("state") or "")
+    if sid not in seen or other not in seen or other == sid:
+        raise HTTPException(404, "This system is not in your list")
+    if {seen[sid]["kind"], seen[other]["kind"]} != {"repo"}:
+        raise HTTPException(400, "Only code repositories answer for each other")
+    if state not in ("yes", "no", ""):
+        raise HTTPException(400, "Answer Yes or No")
+    mine, its = (seen[x].get("product_id") or "" for x in (sid, other))
+    if state == "yes" and mine != its or not mine:
+        if not auth.can(u, "source.manage") or (mine and its):
+            raise HTTPException(400, "Both systems have to be in the same product first")
+        pid = mine or its or storage.product_save(seen[sid]["name"], "", "", u["name"], org)
+        for x in (sid, other):
+            storage.source_meta(x, u["name"], org, product_id=pid)
+    linked.say(org, sid, other, state, u["name"])
+    if (no := str(form.get("issue") or "")) and re.fullmatch(r"[0-9a-f]{14}", no):
+        return RedirectResponse(f"/issues/{no}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}#product", status_code=303)
 
 
 def _row(request: Request, scan_id: str) -> dict:
@@ -217,7 +266,8 @@ def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict]
         see = {
             "r": r,
             "row": row,
-            "fix_rows": auth.can(u, "rows.view") and bool(storage.locators_get(row["id"])[0]),
+            "fix_rows": auth.can_source(u, "rows.view", row.get("source_id") or "")
+            and bool(storage.locators_get(row["id"])[0]),
             "earlier": earlier,
             "n": issues.count(mine),
             "rows": mine[:PAGE] if tab == "issues" else [],
@@ -250,6 +300,7 @@ def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict]
     return deps.page(
         request,
         "system.html",
+        here=s["id"] if s else (row or {}).get("source_id") or "",
         s=s,
         title=s["name"] if s else dashboard.name(row),
         kind=kind,
@@ -289,6 +340,7 @@ def _settings(s: dict, u: dict, org: str, schedule, app) -> dict:
         "grants": storage.source_grants(s["id"]),
         "members": storage.list_users() if auth.can(u, "source.grant") else [],
         "products": storage.products(org),
+        "product": linked.about(s, org),
         "schedules_on": schedule.enabled(),
         "folders": file_source.folders(),
         "schedules": [x for x in storage.list_schedules() if x.get("source_id") == s["id"]],

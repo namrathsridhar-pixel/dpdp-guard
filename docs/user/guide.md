@@ -51,11 +51,11 @@ To let other people test, see [Let other people test it](hosting.md).
 |---|---|
 | **Home** | Where your organisation stands, the five steps, and the next thing to do |
 | **1 Set up** | The profile of your organisation: each fact is asked once and decides which duties apply |
-| **2 Record** | The data register (what you hold, why, how long, who receives it), and your policies and vendors |
+| **2 Record** | The data register (what you do with personal data), your vendors, your privacy notices and your policies |
 | **3 Scan** | Your systems: websites, code repositories, databases and folders. Each has one page with its issues, the data found and the checks |
 | **4 Fix** | One list of all open issues. Each issue has one page, an owner and a date |
 | **5 Prove** | Every duty with its proof, and the evidence pack |
-| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock |
+| **Requests and breaches** | Complaints, requests, breaches, near misses and letters of the Board or the Government, each with its steps and its clock |
 | **People**, **Audit log** | Who may do what, and every scan, save, export and access change |
 | **Quick check** | A one-time check of a website, a public code repository or files. It never counts for your organisation and is deleted after 30 days |
 
@@ -75,7 +75,7 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+  data register and policies, and counted in DPDP readiness. Only an Admin can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
@@ -133,11 +133,11 @@ many checks noticed it, so the numbers are the same on every screen.
 When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
 each.
 
-**All checks** is the same result in full, for a compliance team or an auditor. It also counts your DPDP questionnaire, which the
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policies, which the
 Overview leaves to DPDP readiness:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
-  tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
+  tests". A website tests 4 areas on its own; an organisation source also brings in your register and policies.
   The other areas are named, with where they are tested.
 - **Issues to fix** by severity (critical, major, minor), how many checks gave a clear result, and the **release gate**
   (Pass, Fail, or Insufficient evidence).
@@ -170,18 +170,45 @@ dates, results and places, never a value. You see only the record of scans you m
 
 ## Your organisation's records
 
-**Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
-basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
-questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
-so scans can check it. If none of the legal bases fits, choose **Other, please explain** and say it in your own words: the entry
-then stays on Needs review.
+The tabs **Data register**, **Vendors**, **Notices** and **Policies** hold what you say about yourself.
+
+**Data register.** One entry for each thing you do with personal data, such as "Enrol learners". Seven questions: what you do, why
+you need the data, whose data, which data, why it is allowed, how long you keep it, and who else gets it. Nine further facts stand
+under **More details**, for example the systems, the notice and the law behind a longer period. An entry says **Complete**, or
+exactly what is missing. Write a period as a number, a unit and what it counts from: "3 years after the last sign-in". One type of
+data can have a period of its own.
+
+An entry says **Does not match a scan** when a scan of one of its systems found something else, for example: "Email was found in Course
+app and is not in this activity". Choose the type, or tick **Not part of this activity**. Your name and the date stand beside that
+answer. When people agreed and the period is long, the page asks whether a law wants you to keep the data longer. This is only a question.
+
+Three ways to start: typical activities of your sector, what a scan found in a system, or an Excel file. Typical activities are
+suggestions. None of them counts before you saved it, and why it is allowed and how long always stay open for you to say.
+
+*Older entries.* Before, the register had one entry for each type of data. Entries with the same purpose and the same legal basis now
+make one proposed activity. Open **Look at them**, compare it with your older entries, give it a short name, and save it. Take a type of data out to split a
+proposal, or tick several to put them together. Until you save, everything counts as before. Afterwards the older entries can be read
+and deleted, and **Back to the older entries** takes your decision back.
+
+**Vendors.** Everybody who gets data from you, in one list. Services that your scans saw stand on top until you
+add them or say **Not a vendor of ours**, with a reason. Such a service comes back when a scan sees it in another system. Vendors from
+the older questionnaire are in the list as you wrote them, marked "Taken over, not looked at yet". "We have no vendors" is an answer of its
+own; an empty list is not. A vendor that works for you is **Complete** only while a signed contract is running, and when somebody has
+read that it asks for safeguards. Otherwise the list says, for example, "No contract" or "Contract not read yet". A contract that ends within 60 days stands on Home under "Due soon".
+
+**Notices.** Each version of a privacy notice, with a link or a file (PDF, Word or text, up to 10 MB). The app reads the text and shows
+for each point of section 5 and Rule 3: Found, Not found or Needs review, with the sentence. An open point says why, and
+what to write. You can answer **It is in the text**, with the sentence or the page, or **It is missing**. A link is
+opened only when you press **Open and read it**.
+
+**Data types.** At the foot of the data register, **Data types you added**:
 
 *Not in the list?* The search in the first step also finds usual other names ("mobile", "employee number"). If your data is
 really not there, choose **Not in the list? Add a data type**. One save makes the type and its entry. **Should scans search
 for it?** starts on No: the type is then only recorded, and the register and the Data map say "Not searched by scans". With Yes
 you give usual column names or a pattern with made-up examples; you may leave the purpose empty and record it later. **Data
 types you added** lists them, with Edit and Remove. Before a type is removed you see its entry and can **keep the entry as
-text**. In the questionnaire, under "Protection by data type", you can make an added type stricter.
+text**. Under Policies, Security, More details, you can make an added type stricter.
 
 *One type, several uses.* You may hold phone numbers for invoices (8 years) and for advertising (90 days). Each use is an entry
 of its own, with its own purpose. When a type is in the register already, the page asks: **Change this entry** or **Add another
@@ -193,28 +220,57 @@ never a pass. Adding a use never makes a result better.
 Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
 are a question for you and your lawyer; the scanner does not advise to delete them.
 
-Import or export the register as CSV or Excel. An entry is known by its type and its purpose. You see every change before it is
-saved. When a row has another purpose than your entry, the page asks whether it is a change or another use. For each row whose
-type is not in the list the page asks whether to add it; without your answer it is left out.
+*For which system?* A scan of a system is compared with the activities that name this system under **More details**. A phone number that is
+recorded for the delivery in your shop says nothing about a newsletter form on your website. The result is then "recorded, but not for
+this system", and it is a question. When an activity names no system, the app asks once: "Which systems is this used in?" Choose the
+systems, or **None of these**, for example for paper files. Older entries cannot name a system. Look at them and save them as
+activities first.
 
-**DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
-consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,
-vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
-DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
-Save each step on its own; **Check your answers** shows every answer and its result.
+*A period for each system.* A database for marketing is compared with the period of your marketing, and a database for invoices with the
+period of your invoices. When one database serves both, nobody can tell which use a row belongs to, so it is a question.
 
-*No answer fits?* Choose **Other, please explain** and write a few words. We cannot check a text against the law, so the answer
-stays on Needs review: it never counts as met and never fails. **Check your answers** lists these answers under "Explained by
-you: needs review", with who wrote them and when. A few questions have no "Other", because they decide which duties apply to
-you. **Add a note or proof** keeps a remark and a link beside an answer; it changes no result. Never write a personal value
-such as an Aadhaar number, an email address or a phone number into a text: it is refused and not stored.
+*Another law, or a legal hold.* Under **More details** you write which other law wants the data longer, with its section and its period.
+It keeps the data for its own purpose only: rows that are older than your own period are then a question, and the advice is to stop
+using them for anything else. For an order or a legal claim you write since when, until when and who decided it. While it lasts, nobody
+is told to delete these rows. When it is over, the app says so.
+
+Under **Import or export** you download the register as Excel or read an Excel or CSV file. One row is one activity, and several entries in one cell
+are separated by a semicolon. A file of an older version, with one row for each type of data, works as well. You see every change
+before it is saved. A name that we do not know is listed and never guessed, and an empty cell changes nothing.
+
+**Policies.** What you do that no scan can see, in five topics: requests and complaints, consent, security, breach, deleting. Three
+more are there only when your profile says that they apply: children and guardians, Significant Data Fiduciary, benefits of the State.
+Press a topic to open it. Only one is open at a time.
+
+*Facts in place of promises.* The page asks for a date, a name, a number or a document: "When did you last check who has access?"
+"For how many months are logs kept?" If there is nothing yet, tick **Not yet** or **Nobody yet**. This is an honest No, and it becomes an
+issue. A field that you leave empty stays open. **Good practice** is marked; the law does not ask for it. A date in the future is refused.
+
+*Each topic has one state:*
+
+| State | What it means |
+|---|---|
+| Missing: ... | A fact is not there yet |
+| You said no: ... | An honest No, or a fact that is less than the law asks, such as logs for 6 months |
+| Self-declared, no proof yet | Every fact is there, but nobody has seen a proof |
+| Proof seen | Every duty of the topic has a proof: a scan, or a document that somebody read |
+| Does not apply | Your profile says so |
+
+*Your earlier answers stay.* A Yes from an older version still counts, and the page says "You said yes on 12 December 2026. Add the
+date to prove it." A No stays an issue until you give the fact. Nothing is turned into a date, a name or a document for you.
+
+*Nothing is asked twice.* What a notice must say is read from the notice. What a contract says stands at the vendor. Why data is
+needed stands at the activity. Encryption is seen by a scan. **Your earlier answers**, at the end of the page, shows the older answers
+that another page answers now, with a link.
+
+Never write a personal value such as an Aadhaar number, or a password, into a field: it is refused and not stored.
 
 **What you said, and what we found** (Overview of your own source) compares your Yes answers with the scan. *Does not match*:
 the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
 is not proof. Everything else is your word only, so keep a document ready. An external check never shows this.
 
 **DPDP readiness** combines the latest scan of every organisation source that is switched on with your register and
-questionnaire, area by area (each area takes the worst result). External checks never count.
+policies, area by area (each area takes the worst result). External checks never count.
 
 - **Met:** every scan that tests the area found no problem, and your answers fit the law.
 - **Answered, keep your documents ready:** no scan can test this area, and all your answers fit the law. This is your word,
@@ -229,14 +285,14 @@ questionnaire, area by area (each area takes the worst result). External checks 
 it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
 same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
-Press **Load demo data** (top-right on the Data register or DPDP questionnaire) and pick a scenario:
+Press **Load demo data** (top-right on the Data register or Policies) and pick a scenario:
 
-- **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
+- **Positive:** a well-protected organisation. Every policy answer is Yes; the database scan should meet every
   area.
 - **Negative:** an organisation with gaps: readable card, Aadhaar, PAN and bank numbers, phone numbers in logs, overdue rows,
   messages after withdrawal and honest No answers. The checks should fail.
 
-Each scenario fills the register and every questionnaire step and adds its database (about 340,000 synthetic rows) as
+Each scenario fills the register and the policies, and adds its database (about 340,000 synthetic rows) as
 an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
 with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
 
@@ -252,7 +308,7 @@ On **Scans**, choose **Code repository**. There are two ways:
 
 - **Paste a link** to a public repository at GitHub or GitLab.
 - **Connect an account** once. Then you see its repositories, tick up to 20, choose the branch of each, and scan them. An Admin
-  connects the account; an Engineer can use it.
+  connects the account; a privacy officer can use it.
 
 To connect, choose GitHub or GitLab. For a server of your own company, open **On your own server?** and type its name.
 
@@ -270,6 +326,19 @@ at GitHub or GitLab itself ends only when you take it away there; the page gives
 Not read: other repositories inside a repository (Git submodules) and large files kept elsewhere (Git LFS). The result says how many
 other repositories were not read, and the checks that read code do not pass then.
 
+### Several repositories, one product
+A web app often has no record of consent, because its API has it. Open the page of the system, then **Product** near the end, and put
+both into the same product. Then the app looks in all of them before it says that something is missing.
+
+| What you see | What it means |
+|---|---|
+| **Handled in** another repository | This code calls that repository and keeps no data itself, or a person said that it looks after this code too |
+| **Asked once for the whole product** | Nobody has it. The issue stands once, at the repository that should have it |
+| A question: does it cover this code too? | It exists in the other repository, and nothing shows for sure that it is meant for this code |
+| **Not checked** | The other repository was not scanned yet. Scan it first |
+
+A problem at one place, such as an Aadhaar number in the code, always stays with its own repository.
+
 ## Databases
 
 On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.
@@ -286,7 +355,7 @@ Every table is ticked at first. A table you leave out is not read, and the resul
 scanned and named as new, unless you switch that off.
 
 Use a **read-only** user, ideally on a replica. The page has the commands for PostgreSQL,
-MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer allows the server first, with one press on the same page or under **Database hosts**. On a saved database source, **Consent links** say which
+MySQL, SQL Server, Oracle and MongoDB. An Admin allows the server first, with one press on the same page or under **Allowed servers**. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 
@@ -297,7 +366,7 @@ What makes a check fail depends on the type and the place. Aadhaar and card numb
 passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
 numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
 Names and addresses are listed or need review. The PDF shows what each column needs and what was seen;
-you can make a type stricter in the DPDP questionnaire, never looser. The full list is in
+you can make a type stricter under Policies, Security, never looser. The full list is in
 [Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
 
 An **In-depth** scan of an organisation source also lists **rows to fix**: the primary keys of up to 100 rows per flagged
@@ -382,19 +451,33 @@ with the `secret-key` file that seals saved passwords.
 full access and no sign-in screen. Anyone who can reach the server can use it, so keep it on a trusted computer. The
 Audit log says so too.
 
-**Single sign-on (OIDC)** through Keycloak, Entra ID, Okta or Google:
+**The sign-in of your company**, with Microsoft, Google, Keycloak or Okta. One service for one installation.
 
 | Setting | Example |
 |---|---|
-| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
+| `DPDP_OIDC_ISSUER` for Microsoft | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0`. Never `common`: everybody could sign in |
+| `DPDP_OIDC_ISSUER` for Google | `https://accounts.google.com`, with `DPDP_OIDC_DOMAIN` = `example.in` |
+| `DPDP_OIDC_ISSUER` for another service | `https://sso.example.in/realms/dpdp` |
+| `DPDP_PUBLIC_URL` | `https://guard.example.in`, the address people open. Needed behind a proxy |
 | `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
 | `DPDP_SESSION_SECRET` | 32 or more random characters |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
+| `DPDP_OIDC_ROLES_CLAIM` | Where the service writes roles. Microsoft: `roles`. Google: none. Others: `realm_access.roles` |
 
-The provider confirms who someone is; DPDP Guard decides what they may do. The first person to sign in becomes
-**Admin**, who invites others under **Users and access** and gives them roles: **Admin**, **Compliance Manager**,
-**Engineer** or **Viewer**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
+At Microsoft or Google, register DPDP Guard as a web application and enter this address for the answer:
+`https://guard.example.in/auth/callback`. At Microsoft choose "Accounts in this organizational directory only".
+
+The service confirms who someone is; DPDP Guard decides what they may do. The first person who signs in becomes
+**Admin** and must enter the **setup code** that the server wrote into its log when it started. The Admin invites others
+under **People** and gives each a role: **Admin**, **Privacy officer** or **Team member**. A person is known by the ID
+of the service, never by the e-mail address. An invitation is found only with an address that the service confirms: the
+sign-in name at Microsoft, a verified address at Google. Somebody from another organisation is refused. Roles of the
+service count at the first sign-in; after that they are changed under **People**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
 `DPDP_PASSWORD` sets one shared password. Every setting is listed in the README.
+
+**Internal websites.** A scan reads public websites. For a website inside your network an Admin opens **Systems**, **Allowed
+servers**, **Internal websites** and enters one address with its port, a reason and a last day. Then it can be saved as a
+system and scanned. The quick check never reads it. Other internal addresses that its pages ask for stay closed, and the
+addresses where a cloud hands out keys can never be allowed.
 
 ## Accuracy and performance
 

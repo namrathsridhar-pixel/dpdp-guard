@@ -57,9 +57,11 @@ def shown() -> list[tuple[str, str]]:
 
 
 def test_it_is_a_vendor_in_titles_questions_and_results(env):
-    from dpdp_guard import policy, register
+    from dpdp_guard import joined, policy, register
 
-    checks = [t for c in (*policy.CHECKS.values(), *register.CHECKS.values()) for t in _texts(c)]
+    checks = [
+        t for c in (*policy.CHECKS.values(), *register.CHECKS.values(), *joined.CHECKS.values()) for t in _texts(c)
+    ]
     asked = [t for s in policy.STEPS for t in _texts({k: v for k, v in s.items() if k != "key"}) if " " in t]
     copy = [t for f, t in shown() if f == "ui_copy.json"]
     named = [t for t in (*checks, *asked, *copy) if re.search(r"\bprocessors?\b", t, re.I)]
@@ -93,7 +95,7 @@ def test_load_demo_data_says_what_is_replaced(env):
 OLD_NAME = re.compile(r"policy[\s\u00a0]+profile", re.I)
 
 
-def test_the_page_is_called_dpdp_questionnaire(env):
+def test_the_page_is_called_policies(env):
     """The address /policy stays; the old name is on no page, in no result and in no guide."""
     assert [(f, t[:80]) for f, t in shown() if OLD_NAME.search(t)] == []
     guides = [*ROOT.glob("docs/user/*.md"), ROOT / "README.md"]
@@ -102,4 +104,4 @@ def test_the_page_is_called_dpdp_questionnaire(env):
     member(storage, "owner", [])
     c = as_user(env, member(storage, "cm", ["compliance_manager"])["id"])
     page = c.get("/records/policies").text
-    assert "<title>DPDP questionnaire · DPDP Guard</title>" in page and "<h1>DPDP questionnaire</h1>" in page
+    assert "<title>Policies · DPDP Guard</title>" in page and "<h1>Policies</h1>" in page

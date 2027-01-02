@@ -10,7 +10,7 @@ import pytest
 from dpdp_guard import points
 from dpdp_guard.scanners.website import build_result
 
-OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -57,10 +57,14 @@ def test_local_login_role_picker(tmp_path, monkeypatch):
     r = c.get("/systems/new", headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert "Choose a role" in c.get("/login").text
-    c.post("/login/local", data={"role": "viewer"})
+    c.post("/login/local", data={"role": "team_member"})
     home = c.get("/systems/new").text
-    assert 'id="scanform"' not in home and "Viewer" in home
-    assert c.post("/scan", data={"mode": "website", "site_url": "example.in"}).status_code == 403
+    assert 'id="scanform"' not in home and "Team member" in home
+    for form in (
+        {"mode": "website", "site_url": "example.in"},
+        {"mode": "repo", "repo_url": "https://github.com/example/x"},
+    ):
+        assert c.post("/scan", data={**form, "scan_type": "org"}).status_code == 403  # only a quick check is theirs
     c.get("/logout")
     c.post("/login/local", data={"role": "admin"})
     assert 'id="scanform"' in c.get("/systems/new").text
@@ -85,7 +89,7 @@ def test_clean_website_unknown_profile(scan):
         t["score"] == 100 and p["known"] == p["conclusive"] == 21 and p["coverage"] == 100
     )  # WEB-SEC-002 is advisory and not counted
     assert t["earned"] == t["total"] == 111 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
-    assert e["score"] is None and e["unknown"] == 35 and e["total"] == 0
+    assert e["score"] is None and e["unknown"] == 38 and e["total"] == 0
     assert all(i["ref"] and i["evidence"] and i["reason"] for i in p["checks"] if i["points"])
 
 

@@ -131,7 +131,7 @@ def test_register_and_policy_checks_count_with_their_normal_weights(app, website
     steps = {s["rule_id"]: s for s in P["explain"]["steps"]}
     assert steps["REG-001"]["result"] == "Failed" and steps["REG-001"]["points"] == reg["points"]
     assert any("data-register (REG) and policy (POL) checks count" in line for line in P["explain"]["rules"])
-    # declaring the category turns it Passed and the score updates live
+    # declaring the category for this system turns it Passed and the score updates live
     from dpdp_guard import register
 
     for k, _label, _ in register.options():
@@ -146,6 +146,14 @@ def test_register_and_policy_checks_count_with_their_normal_weights(app, website
             },
             "test",
         )
+    P2 = live(app_mod, storage, "ours")
+    reg = next(i for i in P2["checks"] if i["rule_id"] == "REG-001")
+    assert reg["state"] == "review"  # an older entry does not say in which system the data is
+    from dpdp_guard import activities, activity_form
+
+    for p in activities.proposals(activities.waiting()):
+        body = activity_form.empty(**{k: p[k] for k in ("purpose", "data", "basis", "keep")})
+        activities.confirm(p["ids"], body | {"name": "Service", "systems": [sid]}, "test")
     P2 = live(app_mod, storage, "ours")
     assert next(i for i in P2["checks"] if i["rule_id"] == "REG-001")["state"] == "done"
     assert P2["score"] > P["score"]

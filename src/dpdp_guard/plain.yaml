@@ -200,11 +200,16 @@ rules:
     gap: No clear contact for privacy questions
     say: The scan did not find who answers questions about personal data, with a way to reach them.
     why: A person with a question or a problem needs a named place to write to.
-    fix: Publish the name or role of the contact, with an email address or phone number.
+    fix: "Name who answers questions about personal data, with an email address or phone number: the Data Protection Officer, if you have one, or another person."
     ask: [fine, "Does the notice name who answers privacy questions, with an address or a phone number?"]
-    wording: "Questions about your personal data: [name or role], [your privacy email]."
+    wording: "For questions about your personal data, write to [name or role], [your privacy email]."
     steps: [Open the privacy notice, "Search for “contact”, “officer” and “@”", Check that the address is for privacy questions]
     shows: [contact, top]
+    by:
+      complaints_only:
+        gap: The notice names somebody for complaints, not for questions
+        say: "The notice names somebody for complaints. Section 8(9) asks for the Data Protection Officer, if you have one, or a person who answers questions about personal data."
+        fix: "Add one sentence: “For questions about your personal data, write to ...”. It may be the same person."
   WEB-GRV-001:
     pick: "The notice says how to make a complaint"
     duty: P3
@@ -530,6 +535,19 @@ rules:
       - "Leave it out, or show the last four digits only."
       - "If the person needs the detail, send a link that asks them to sign in."
       - "Change it in the tool that manages the templates, then scan again."
+  DB-SEC-006:
+    pick: "Tables with personal data are not open to every account"
+    good: "We saw no table with personal data that every account may read"
+    check: "Whether every account may read a table with personal data"
+    gap: "Every account of this database may read a table with personal data"
+    say: "The right to read this table was given to everybody who can sign in to the database, also to accounts that are made later."
+    why: "Nobody decides any more who needs these data. One forgotten account is enough to read all of them."
+    fix: "Take the right away from everybody, and give it only to the accounts that need it."
+    ask: [problem, "Is there a reason why every account must read this table?"]
+    steps:
+      - "Write down which programs and people read this table."
+      - "Give each of them the right of its own."
+      - "Take the right away from everybody (REVOKE SELECT ON the table FROM PUBLIC), then scan again."
   DB-INV-004:
     pick: "Data that needs extra care is really needed"
     good: "No column for caste, religion, income, pregnancy or mental health was seen"
@@ -916,6 +934,20 @@ rules:
       fix: "Find out which use these rows belong to. Delete or anonymise only the rows whose use has ended, and keep the others for their own limit. Rule 8(3) may ask you to keep them for one year."
       ask: [fine, "Do these rows belong to the use with the longer limit?"]
       old: ""
+    for_law:
+      gap: Some rows are kept only because another law asks for it
+      say: Some rows are older than your own limit. You recorded a law that asks you to keep them longer.
+      why: "Another law keeps data for its own purpose only. The invoice law gives no right to use a phone number for advertising (s.8(7))."
+      fix: "Stop using these rows for anything but what the law asks for. Keep them apart from your daily work. Delete the rows that the law does not need."
+      ask: [fine, "Does the law need these rows, and is nobody using them for something else?"]
+      old: ""
+    hold:
+      gap: Some rows are older than your limit, and a legal hold keeps them
+      say: Some rows are older than the period in your data register. You recorded a legal hold for this data.
+      why: "An order or a legal claim can be a reason to keep data (s.8(7), s.17(1)(a)). It is a reason only for that purpose, and only until it ends."
+      fix: "Do not delete these rows while the legal hold lasts. Stop using them for anything else. When the hold ends, delete them."
+      ask: [fine, "Does the legal hold cover these rows?"]
+      old: ""
   DB-CON-001:
     pick: "Nobody's data is used after they withdraw consent"
     maybe:
@@ -951,6 +983,11 @@ rules:
     good: All personal data found is in your register
     check: Whether all personal data found is in your register
     gap: Personal data was found that is not in your register
+    maybe:
+      gap: Check whether your records name this system
+      say: The data is in your register, but not for this system, or the entry does not say which systems it is for.
+      fix: Name the type of data and this system in the activity that uses it there. If no activity does, add one, or stop collecting the data.
+      why: Each purpose needs its own notice and its own reason. A record for one system says nothing about another one.
     say: The scan found types of personal data that your data register does not list.
     why: Data nobody has declared usually has no purpose, notice or deletion date.
     fix: Add each type to the data register, or stop collecting it.
@@ -971,18 +1008,42 @@ rules:
     why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
     ask: [problem, "Do these services get personal data from you?"]
-  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: The DPDP questionnaire has no response time of 90 days or less.}
-  POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your DPDP questionnaire, say: The DPDP questionnaire does not name who answers privacy questions.}
+  REG-004:
+    good: The notice and your records name the same time for a complaint
+    check: Whether the notice and your records name the same time for a complaint
+    gap: The notice names another time for a complaint than your records
+    say: The notice on your website and your records give two different times to answer a complaint.
+    why: People may hold you to the time that you publish, and your team works with the other one.
+    fix: Decide which time is right, and write the same one in both places. It may be 90 days at most.
+    ask: [problem, "Is the time in the notice really meant for complaints?"]
+  REG-005:
+    good: The notice and your records name the same contact
+    check: Whether the notice and your records name the same contact
+    gap: The notice names another contact than your records
+    say: The notice on your website names another e-mail address than your records.
+    why: A question or a complaint that arrives at an old address is not answered in time.
+    fix: Find out which address is read, and write the same one in both places.
+    ask: [problem, "Are both addresses read, or is one of them old?"]
+  REG-006:
+    good: Every service that gets personal data is in your list of vendors
+    check: Whether every service that gets personal data is in your list of vendors
+    gap: A service gets personal data, and your list of vendors does not fit
+    say: The scan saw a service, and your list of vendors says something else.
+    why: "A vendor may process personal data for you only under a valid contract (s.8(2)), and people can ask for its name."
+    fix: Add the service to your list of vendors with its contract, or remove it.
+    ask: [problem, "Does this service get personal data from you?"]
+  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: Your policies have no response time of 90 days or less.}
+  POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your records, say: Your records do not name who answers privacy questions.}
   POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
   POL-004: {good: "You said how you check that a parent is an adult who can be identified. Stated, not proven", gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}
   POL-005: {good: "You said every vendor you listed has a signed contract. Stated, not proven", gap: Some vendors have no signed contract, say: At least one vendor that handles personal data has no signed or current contract.}
   POL-006: {good: Every consent purpose has a notice version, gap: Some purposes have no notice version, say: You cannot show which notice people saw when they agreed.}
-  POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: The DPDP questionnaire does not say whether the Government has notified you.}
-  POL-008: {good: "You said your notice covers section 5 and Rule 3. Stated, not proven", gap: Your privacy notice misses something the Act asks for, say: "In the DPDP questionnaire, one or more notice questions are answered No or not sure."}
-  POL-009: {good: "You said yes to every consent question. Stated, not proven", gap: "You said no to one or more consent questions", say: "In the DPDP questionnaire, one or more consent questions are answered No or not sure."}
-  POL-010: {good: "You said you can handle rights requests. Stated, not proven", gap: "You said you cannot handle some rights requests yet", say: "In the DPDP questionnaire, one or more rights questions are answered No or not sure."}
-  POL-011: {good: "You said the Rule 6 safeguards are in place. Stated, not proven", gap: "You said some Rule 6 safeguards are missing", say: "In the DPDP questionnaire, one or more safeguards are answered No or not sure."}
-  POL-012: {good: "You said data is deleted on time. Stated, not proven", gap: "You said data is not always deleted on time", say: "In the DPDP questionnaire, one or more erasure questions are answered No or not sure."}
-  POL-013: {good: "You said yes to every question on children and guardians. Stated, not proven", gap: Protection for children or guardians is incomplete, say: "In the DPDP questionnaire, one or more of these questions are answered No or not sure."}
-  POL-014: {good: "You said contracts and transfers are checked. Stated, not proven", gap: Vendor contracts or transfers are not checked, say: "In the DPDP questionnaire, one or more vendor questions are answered No or not sure."}
-  POL-015: {good: "You said yes to every Significant Data Fiduciary question. Stated, not proven", gap: Significant Data Fiduciary duties are not all met, say: "In the DPDP questionnaire, one or more of these duties are answered No or not sure."}
+  POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: Your records do not say whether the Government has notified you.}
+  POL-008: {good: "You said your notice covers section 5 and Rule 3. Stated, not proven", gap: Your privacy notice misses something the Act asks for, say: "In your records, one or more notice questions are answered No or not sure."}
+  POL-009: {good: "You said yes to every consent question. Stated, not proven", gap: "You said no to one or more consent questions", say: "In your records, one or more consent questions are answered No or not sure."}
+  POL-010: {good: "You said you can handle rights requests. Stated, not proven", gap: "You said you cannot handle some rights requests yet", say: "In your records, one or more rights questions are answered No or not sure."}
+  POL-011: {good: "You said the Rule 6 safeguards are in place. Stated, not proven", gap: "You said some Rule 6 safeguards are missing", say: "In your records, one or more safeguards are answered No or not sure."}
+  POL-012: {good: "You said data is deleted on time. Stated, not proven", gap: "You said data is not always deleted on time", say: "In your records, one or more erasure questions are answered No or not sure."}
+  POL-013: {good: "You said yes to every question on children and guardians. Stated, not proven", gap: Protection for children or guardians is incomplete, say: "In your records, one or more of these questions are answered No or not sure."}
+  POL-014: {good: "You said contracts and transfers are checked. Stated, not proven", gap: Vendor contracts or transfers are not checked, say: "In your records, one or more vendor questions are answered No or not sure."}
+  POL-015: {good: "You said yes to every Significant Data Fiduciary question. Stated, not proven", gap: Significant Data Fiduciary duties are not all met, say: "In your records, one or more of these duties are answered No or not sure."}

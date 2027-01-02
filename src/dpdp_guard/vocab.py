@@ -116,9 +116,9 @@ GLOSSARY = [
         [],
     ),
     (
-        "DPDP questionnaire",
-        "What your organisation declares once: vendors, retention schedule, contacts, breach plan, "
-        "children's data and Significant Data Fiduciary status. Checked against the law and against scans.",
+        "Policies",
+        "What your organisation does that no scan can see: requests and complaints, consent, security, breach, "
+        "deleting. Each answer is a fact: a date, a name, a number or a document. Checked against the law and against scans.",
         [],
     ),
     ("Finding", "Evidence that a check failed or needs review, with where it was seen, the law and the fix.", []),

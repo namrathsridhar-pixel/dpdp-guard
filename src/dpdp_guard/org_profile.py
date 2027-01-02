@@ -253,9 +253,12 @@ def facts(sections: Mapping[str, Any]) -> dict[str, str]:
     """The answers that decide which duty applies, by the ids of rulepack/applicability.yaml. A fact that is not known is
     left out, and the duties that depend on it stay open."""
     p = of(sections)
-    out = {"processors": vendors(sections)}
+    out, consent = {"processors": vendors(sections)}, sections.get("consent")
+    # An activity of the data register says it, so it counts before the profile is saved too.
+    research = isinstance(consent, dict) and consent.get("research") == "Yes"
     if not p:
-        return out
+        return out | {"research": YES} if research else out
+    out["research"] = YES if research else NO
     # Who sets up an organisation here is under the Act. An exemption counts for one activity, not for the organisation.
     out |= {"in_scope": YES, "research_only": NO}
     out |= {"children": group(p, "children"), "disability_guardian": group(p, "guardian")}

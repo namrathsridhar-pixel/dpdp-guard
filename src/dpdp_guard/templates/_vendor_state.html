@@ -1,0 +1,2 @@
+{# One state, the most important, and how many more there are. The page of the vendor names all of them. #}
+{% macro vstate(v, missing, serious) %}{% set all = missing + ([] if v.looked_at else ['Taken over, not looked at yet']) %}<span class="sts">{% if all %}<span class="st {{ 'bad' if all[0] in serious else 'open' if missing else 'sug' }}">{{ all[0] }}</span>{% if all|length > 1 %}<span class="small muted">and {{ all|length - 1 }} more</span>{% endif %}{% else %}<span class="st">Complete</span>{% endif %}</span>{% endmacro %}

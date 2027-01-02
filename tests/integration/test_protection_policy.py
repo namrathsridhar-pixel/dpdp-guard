@@ -1,5 +1,6 @@
 """Protection by data type step, non-production sources, and Required → Observed in the Personal data tab."""
 
+import re
 import sqlite3
 
 import pytest
@@ -18,19 +19,20 @@ def owner(env):
 
 def test_protection_policy_can_be_tightened_but_not_loosened(owner):
     c, storage = owner
-    html = c.get("/records/policies?step=protection").text
-    assert "Step 7 of 12" in html and "Protection by data type" in html and "You can make a type stricter" in html
-    assert 'name="tier_PHONE"' in html and 'name="tier_AADHAAR"' not in html  # Aadhaar is already the strictest
-    assert 'data-show="stricter" data-when="Yes" hidden' in html  # the list opens only after Yes
-    answers = {"stricter": "Yes", "tier_PHONE": "B", "tier_PAN": "C", "tier_EMAIL": "C", "tier_AADHAAR": "C"}
-    r = c.post("/policy/protection", data={**answers, "next": "breach"}, follow_redirects=False)
-    assert r.headers["location"] == "/records/policies?step=breach&saved=protection"
+    html = c.get("/records/policies?topic=security").text
+    form = html.split('id="q-tiers"')[1].split("</fieldset>")[0]
+    assert "Stricter rules for a data type" in form and 'value="PHONE"' in form and "Good practice" in form
+    assert 'value="AADHAAR"' not in form  # Aadhaar is already the strictest
+    assert html.index('<details class="mo"') < html.index('id="q-tiers"')  # behind "More details", empty for most
+    answers = {"tier_cat": ["PHONE", "PAN", "EMAIL", "AADHAAR"], "tier_to": ["B", "C", "C", "C"]}
+    seen = lambda: re.search(r'name="seen_tiers" value="([^"]*)"', c.get("/records/policies?topic=security").text)[1]  # noqa: E731
+    r = c.post("/records/policies/security", data={**answers, "seen_tiers": seen()}, follow_redirects=False)
+    assert r.status_code == 303
     assert storage.policy_get("default")["protection"] == {"stricter": "Yes", "tier_PHONE": "B"}
     assert policy.database_policy({"settings": {"non_production": True}})["protection"] == {"PHONE": "B"}
-    review = c.get("/records/policies?step=review").text.split('id="rv-protection"')[1].split('id="rv-breach"')[0]
-    assert "Complete" in review and "<dt>Phone number</dt><dd>Protect</dd>" in review
-    assert "<dt>Every other type</dt><dd>Default</dd>" in review and "<dt>Email</dt>" not in review
-    c.post("/policy/protection", data={**answers, "stricter": "No"})  # back to the default for every type
+    c.post(
+        "/records/policies/security", data={"tier_cat": "", "tier_to": "", "seen_tiers": seen()}
+    )  # back to the default
     assert storage.policy_get("default")["protection"] == {"stricter": "No"}
     assert policy.database_policy({"settings": {}})["protection"] == {}
 

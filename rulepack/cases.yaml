@@ -1,8 +1,9 @@
 # Requests and breaches, each with its clock. basis "law": the Act or a Rule sets the time. basis "policy": the law says
 # "without delay" or names no time, so the time is your own target. own_days: your published reply time, when it is
 # shorter, sets the clock. from: received = the day the request came in (s.13(2): "from the date of its receipt");
+# asked: true = the letter itself names a day; when it is given, it sets the clock, except that an appeal keeps its 60 days.
 # aware = the moment somebody noticed it. note: what the law says about the time, shown beside it.
-version: 1.1.0
+version: 1.2.0
 types:
   grievance:
     label: Complaint
@@ -22,7 +23,7 @@ types:
     note: The law sets no number of days for this request. If the person complains about it, the answer is due within 90 days.
     milestones:
       - {id: verify, label: Check who is asking}
-      - {id: compile, label: "Put together what data you hold, how you use it, and every company that received it, with what was shared"}
+      - {id: compile, label: "Put together what data you hold, what you do with it, and every company that got it, with the data that each of them got. You may leave out what an authority got on its written request about offences or cyber incidents (s.11(2)). Leave out what the Government forbade you to tell (Rule 23(2))"}
       - {id: respond, label: "Send it, with the name of your privacy contact (Rule 9)", closes: true}
   rights_correction:
     label: "Request: correct or delete my data"
@@ -85,6 +86,28 @@ types:
         - What you found out about the person who caused it
         - What you did so that it does not happen again
         - A report on the notices given to the affected people
+  board_letter:
+    label: "Letter, direction or order of the Data Protection Board"
+    duty: G6
+    ref: s.27(2), s.28(10), s.29(2), s.32
+    clock: {hours: 1440, basis: law, from: received, asked: true, label: Last day for an appeal. 60 days from the day you received it}
+    note: A direction or an interim order binds you at once, also while you think about an appeal. An appeal is possible against an order or a direction (s.29), not against a letter that only asks for something.
+    milestones:
+      - {id: read, label: "Write down what it asks for, by which day, and who takes care of it"}
+      - {id: comply, label: Do what it asks for}
+      - {id: appeal, label: "Decide with a lawyer whether to appeal (s.29)", due_hours: 1440, optional: true}
+      - {id: undertaking, label: "Write down each promise you gave to the Board and its day. To break one counts as a breach of the Act (s.32(5))", optional: true}
+      - {id: respond, label: Show the Board that it is done, closes: true}
+  government_request:
+    label: "Request for information by the Government"
+    duty: G5
+    ref: s.36, Rule 23
+    clock: {hours: 168, basis: policy, from: received, asked: true, label: Your own target. The request names the real day}
+    note: The request itself says how long you have. Write this day down when you record the request.
+    milestones:
+      - {id: verify, label: "Check that the authorised person of the Seventh Schedule asks, and for which purpose"}
+      - {id: secret, label: "Write down whether you may tell the person. Rule 23(2) can forbid it, also in an answer to \"see my data\""}
+      - {id: respond, label: Give the information that was asked for, closes: true}
   incident:
     label: Security incident or near miss
     duty: S3

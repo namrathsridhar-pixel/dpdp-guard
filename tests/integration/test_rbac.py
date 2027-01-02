@@ -94,7 +94,7 @@ def test_ac18_admin_ui_and_audit(env):
     _, _, storage = env
     a = member(storage, "asha", [])
     c = as_user(env, a["id"])
-    r = c.post("/admin/users/invite", data={"email": "ravi@x.in", "role__contributor": "on"}, follow_redirects=False)
+    r = c.post("/admin/users/invite", data={"email": "ravi@x.in", "role__team_member": "on"}, follow_redirects=False)
     assert r.status_code == 303
     page = c.get("/admin/users").text
     assert "ravi@x.in" in page and "You cannot change your own roles" in page

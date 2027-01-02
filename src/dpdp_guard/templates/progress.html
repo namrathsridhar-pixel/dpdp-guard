@@ -40,13 +40,13 @@
 {% if job.status == 'error' %}
 <div class="card">
 <div class="callout bad" role="alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-<div><b>{{ "Scan interrupted" if job.error and job.error.startswith("Interrupted") else "The scan could not finish" }}</b><div class="small" style="margin-top:4px">{{ job.error }}</div>
+<div><b>{{ "Scan interrupted" if job.error and job.error.startswith("Interrupted") else "Scan stopped" if job.error and job.error.startswith("Stopped") else "The scan could not finish" }}</b><div class="small" style="margin-top:4px">{{ job.error }}</div>
 <div class="small muted" style="margin-top:6px">No report was generated.</div></div></div>
 <div class="actions">{% if is_upload(job.db_label) %}<a class="btn btn-primary" href="{{ again }}{{ '?kind=file' if quick }}">Upload the files again</a>{% elif quick %}{% if not job.db_label %}<form method="post" action="/quick/{{ scan_id }}/again"><button class="btn btn-primary">Try again</button></form>{% endif %}{% elif can('scan.run') or (user and user.grants) %}<form method="post" action="/scan/{{ scan_id }}/retry"><button class="btn btn-primary">Retry this scan</button></form>{% endif %}<a class="btn" href="{{ again }}">{{ 'New quick check' if quick else 'Back to scans' }}</a></div>
 </div>
 {% else %}
 <div class="sp-top"><span><b>{{ (job.label or '')|shown_target|replace('https://','')|trim('/') }}</b> · {{ KIND[kind][0] }}{% if job.scan_mode %} · {{ mode_label(job.scan_mode, kind) }}{% endif %}</span><span><b id="el">0:00</b> elapsed</span></div>
-{% if job.matched_source %}<p class="sm-note" id="matched" role="status">Matched to saved source: <b>{{ job.matched_source }}</b>. Compared with your data register and DPDP questionnaire.</p>{% endif %}
+{% if job.matched_source %}<p class="sm-note" id="matched" role="status">Matched to saved source: <b>{{ job.matched_source }}</b>. Compared with your data register and policies.</p>{% endif %}
 <p class="sp-step">Step <span id="n-now">1</span> of {{ steps|length }}</p>
 <h1 id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1>
 <p class="sp-desc" id="desc">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>
@@ -58,7 +58,7 @@
 <h2>Found so far</h2>
 <ul id="finds" class="finds"><li class="none" id="nofinds">Nothing yet. Gaps appear here the moment they are seen.</li></ul>
 <p class="sm-note" style="margin-top:14px"><b id="n-fail">0</b> to fix · <b id="n-rev">0</b> to check · first signs only: the report decides after every check has run. You can leave this page; the scan keeps running and the report opens here when it is ready.</p>
-{% if job.db_label %}<p style="margin-top:14px"><button type="button" class="btn" id="stopbtn">Stop this scan</button> <span class="sm-note" id="stopmsg"></span></p>{% endif %}
+<p style="margin-top:14px"><button type="button" class="btn" id="stopbtn">Stop this scan</button> <span class="sm-note" id="stopmsg"></span></p>
 <details><summary>Show every step (<span id="n-steps">0</span> done)</summary><p class="sm-note" style="margin-bottom:10px">{{ ABOUT[kind] }}</p>
 <ul class="feed" id="feed"><li class="step"><span class="t">0:00</span><span class="k">●</span><span class="x">Scan started</span></li></ul></details>
 {% endif %}
@@ -116,6 +116,6 @@ async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status?after=
 DPDPWatch.add('{{ scan_id }}', {{ job.label|tojson }});
 setTimeout(poll,600);
 document.getElementById('stopbtn')?.addEventListener('click', async e => { e.target.disabled = true;
- await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = {{ ('Stopping after the current ' ~ ('file' if kind == 'files' else 'table') ~ '. The report will be marked incomplete.')|tojson }}; });
+ await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = {{ (('Stopping after the current ' ~ ('file' if kind == 'files' else 'table') ~ '. The result will say what is missing.') if job.db_label else 'Stopping. Nothing of this scan is kept.')|tojson }}; });
 const tick=()=>{document.getElementById('el').textContent=clock((Date.now()-t0)/1000)}; tick(); setInterval(tick,1000);
 </script>{% endif %}{% endblock %}

@@ -53,14 +53,14 @@
 <input class="input" type="password" id="token" name="token" autocomplete="off"><p class="hint">It is kept encrypted for the next scans and never shown again.</p></details>{% endif %}</div>
 <div data-for="repo" class="field" id="accbox">{{ accounts(code_services(), connected, can('source.credentials')) }}</div>
 {% if can('scan.database') %}<div data-for="database" class="field" id="dbbox">
-{% if demo_databases is defined and demo_databases() %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Connect and scan. It also fills your data register and DPDP questionnaire, but only while they are empty.</p>
+{% if demo_databases is defined and demo_databases() %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Connect and scan. It also fills your data register and policies, but only while they are empty.</p>
 <div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo database: with problems</button><button type="button" class="btn" data-demo="positive">Load demo database: without problems</button></div></div>
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
 <div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div>
 {% if can('register.edit') and can('source.manage') %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/systems/new?remove=1" aria-haspopup="dialog">{% if DR %}Remove demo data{% endif %}</a></p>{% endif %}</div>{% endif %}
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
-{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/systems/servers">Manage</a>{% endif %}</div>{% endif %}
 {{ connect({'input': 'db_input', 'box': 'db_fields', 'kind': 'db_kind', 'host': 'db_host', 'port': 'db_port', 'db': 'db_name', 'user': 'db_user', 'pw': 'db_password'}, form, errors, db_hosts) }}
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
@@ -101,7 +101,7 @@
 </details></div>
 <div class="scope-h"><h2>What is checked</h2>
 {% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
-{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% set own_types %}{% if can and can('register.edit') %} <a href="/records/register#new-type">Not in the list? Add a data type</a>.{% elif can and can('register.view') %} The data types you added are in the <a href="/records/register#own-types">Data register</a>.{% endif %}{% endset %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% set own_types %}{% if can and can('register.edit') %} <a href="/records/register/entries#new-type">Not in the list? Add a data type</a>.{% elif can and can('register.view') %} The data types you added are in the <a href="/records/register#own-types">Data register</a>.{% endif %}{% endset %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
 {% if k in ('database', 'files') %}<h3>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></h3>
 <dl>{% for g in looked_for %}<div><dt>{{ g.rule }}</dt><dd>{{ g.types|join(' · ') }}</dd></div>{% endfor %}</dl><p>The report lists every column where one was found.{{ own_types }}</p>
 {% else %}<details><summary>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></summary><p>{% for g in looked_for %}{{ g.types|join(' · ') }}{{ ' · ' if not loop.last }}{% endfor %}.{{ own_types }}</p></details>{% endif %}</div>{% endfor %}
@@ -228,7 +228,7 @@
       if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
       if (s.state === 'ready') { part('demo-ok'); fill(s);
         el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Connect and scan.';
-        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and DPDP questionnaire filled to match' : '');
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and policies filled to match' : '');
         el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
         // the dialog of this page was written before this load, so the button now asks the server for a new one
         const rm = el('demo-rm-open'); if (rm) { rm.textContent = s.remove; rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }

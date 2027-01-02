@@ -21,7 +21,7 @@ from dpdp_guard.scanners.website import (
     run_state,
 )
 
-BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 NOTICE = BASE["notice_docs"][0]["text"]
 
 
@@ -372,8 +372,10 @@ def test_rule_catalogue_is_consistent():
     import yaml
 
     root = Path(__file__).resolve().parents[2] / "rulepack"
-    rules = yaml.safe_load((root / "rules.yaml").read_text())["rules"]
-    obligations = {o["id"] for o in yaml.safe_load((root / "obligations.yaml").read_text())["obligations"]}
+    rules = yaml.safe_load((root / "rules.yaml").read_text(encoding="utf-8"))["rules"]
+    obligations = {
+        o["id"] for o in yaml.safe_load((root / "obligations.yaml").read_text(encoding="utf-8"))["obligations"]
+    }
     ids = [r["id"] for r in rules]
     assert len(ids) == len(set(ids)), "duplicate rule IDs"
     web = {r["id"]: r for r in rules if r["target"] == "website"}

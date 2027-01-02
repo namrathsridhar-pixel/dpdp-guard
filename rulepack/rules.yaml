@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.18.0
+version: 1.19.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -494,7 +494,7 @@ rules:
     obligations: [D1]
     ref: [s.8(9), Rule 9]
     rationale: An unclear privacy contact may prevent a person from resolving a data concern.
-    remediation: Publish name/designation, email and phone of the DPO or grievance officer.
+    remediation: Publish name/designation, email and phone of the DPO, or a person who answers questions about personal data.
   - id: WEB-GRV-001
     target: website
     title: No grievance redressal mechanism described
@@ -752,6 +752,16 @@ rules:
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: "A message passes through other companies and shows on a locked screen. An ID number, an account number or a health detail in it is readable on the way."
     remediation: "Send only what the person needs: the last four digits, or a link to sign in."
+  - id: DB-SEC-006
+    target: database
+    title: "Every account of the database may read a table with personal data"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S2]
+    ref: [s.8(5), Rule 6(1)(b)]
+    rationale: "The right to read was given to PUBLIC, so it holds for every account, also for those that are made later. Rule 6(1)(b) asks for control over who can use the data."
+    remediation: "Take the right away from PUBLIC and give it only to the accounts that need it."
   - id: DB-INV-004
     target: database
     title: "The database holds data that needs extra care"

@@ -1,14 +1,14 @@
 # How DPDP Guard works
 
 What DPDP Guard checks, how, and how it decides: every stage of a website, code and database scan, where the rules come
-from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.18.0 · DPDP Act 2023 (Act No. 22
+from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.19.0 · DPDP Act 2023 (Act No. 22
 of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
-| **59** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **77** | automated checks: 35 website, 28 code, 14 database |
-| **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
+| **62** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
+| **78** | automated checks: 35 website, 28 code, 15 database |
+| **21** | organisation checks from your records: REG-001 to 006 (data register and notices), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
 
 ## 1. The idea
@@ -32,9 +32,9 @@ indicators mapped to the law, not legal advice and not a certification.
 
 | Layer | What it is | Source |
 |---|---|---|
-| Duties (59) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
-| Automated checks (77) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
-| Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
+| Duties (62) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
+| Automated checks (78) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
+| Organisation checks (21) | REG-001 to 006 compare the data register and the notices with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
 Section references and quotes are verified against the Gazette texts. How the law is split into duties and checks is
@@ -88,7 +88,7 @@ it works.
 ## 6. Database scan
 
 You give the type (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle or MongoDB), host, port, database (for Oracle the
-service name), a **read-only** user and password, and optionally the **consent link** (which table records withdrawals). An Admin or Engineer allows the host once. **Schema only**
+service name), a **read-only** user and password, and optionally the **consent link** (which table records withdrawals). An Admin allows the host once. **Schema only**
 (names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth**
 (samples more, stops at 30 minutes; organisation sources only).
 
@@ -122,7 +122,11 @@ organisation** in New scan) is compared with your records and counts in DPDP rea
 else's site or code uses DPDP Act and Rules only.
 
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
-legal basis or retention; REG-003 a service receives data but is not declared.
+legal basis or retention; REG-003 a service receives data but is not declared; REG-004 and REG-005 the notice on your
+website names another reply time or another contact than your records; REG-006 your list of
+vendors does not fit your data register or what a scan saw.
+
+**Not covered:** the duties of a Consent Manager (Rule 4, First Schedule). The profile says so when you are one.
 
 **DPDP questionnaire**, 13 steps with questions about the duties a scan cannot see:
 
@@ -148,7 +152,7 @@ Questions with a grey mark (**Good practice**, **Another law**, **Healthcare**) 
 advice, can stay empty, and never change a DPDP result. For health services, the exemption for clinics (Rule 12, Fourth
 Schedule) turns a missing parent's consent into "please look", never into a pass: its limits need a lawyer.
 
-**Requests and breaches** keeps each complaint, request, breach and near miss with its steps and its clock. "Set by law": 90
+**Requests and breaches** keeps each complaint, request, breach, near miss, letter of the Board and request of the Government with its steps and its clock. "Set by law": 90
 days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report on a breach (Rule 7(2)(b)). Everything else is
 "Your target". It is a record: nothing is sent from there.
 
@@ -166,7 +170,7 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 9. How accuracy is measured
 
-A benchmark runs before every detection change. It has 835 different made-up cases (website, code, database), not real clients.
+A benchmark runs before every detection change. It has 843 different made-up cases (website, code, database), not real clients.
 
 | Standard scan | |
 |---|---|
@@ -174,7 +178,7 @@ A benchmark runs before every detection change. It has 835 different made-up cas
 | Found | 163 of 172 planted problems found |
 | Missed | 9 missed. Each was shown as "Needs review", none as passed |
 
-Measured on 31 December 2026 with rule pack 1.18.0. In-depth gives the same numbers. Quick reads no values, so it finds 102 of 172.
+Measured on 2 January 2027 with rule pack 1.19.0. In-depth gives the same numbers. Quick reads no values, so it finds 102 of 172.
 Real systems are more varied than made-up cases, so expect more misses there. A separate blind set is measured once and never
 tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

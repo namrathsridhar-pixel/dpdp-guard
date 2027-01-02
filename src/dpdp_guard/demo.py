@@ -33,11 +33,11 @@ from pathlib import Path
 
 ORG = "Vidya Online Academy"
 ROOT = Path(__file__).resolve().parents[2]  # repository root for an editable install
-PEOPLE = [  # fictional people, one per role
+PEOPLE = [  # fictional people: the three roles, and an older role that only reads what was shared
     ("demo-admin", "Asha Rao", "asha.rao@academy.example", ["admin"]),
     ("demo-dpo", "Priya Menon", "priya.menon@academy.example", ["compliance_manager"]),
-    ("demo-eng", "Ravi Kumar", "ravi.kumar@academy.example", ["engineering_manager"]),
-    ("demo-dev", "Dev Singh", "dev.singh@academy.example", ["contributor"]),
+    ("demo-eng", "Ravi Kumar", "ravi.kumar@academy.example", ["team_member"]),
+    ("demo-dev", "Dev Singh", "dev.singh@academy.example", ["team_member"]),
     ("demo-cxo", "Meera Iyer", "meera.iyer@academy.example", ["viewer"]),
 ]
 PRODUCTS = [
@@ -256,7 +256,7 @@ def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> di
 
     Entries that already exist are kept unless replace=True (the page asks first). The audit log and the histories record
     it as any other save, and demo_data keeps what stood there before, all in one save."""
-    from . import demo_data, storage
+    from . import demo_data, storage, topics
 
     if part not in ("register", "policy"):
         raise ValueError(part)
@@ -274,6 +274,9 @@ def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> di
                 added += 1
         else:
             said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+            said |= {
+                s for key, x in topics._rows(conn, org_id).items() if x["facts"] for s in topics.TOPIC[key]["steps"]
+            }
             for section, value in POLICY.items():
                 if section in said and not replace:
                     kept += 1
@@ -723,7 +726,7 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
         if u["roles"] != roles and sub != "demo-admin":
             storage.set_user_roles(u["id"], roles, users.get("demo-admin") or u)
         users[sub] = storage.get_user(u["id"])
-    say(f"Organisation: {ORG} · {len(users)} people, one per role")
+    say(f"Organisation: {ORG} · {len(users)} people")
 
     portal = storage.product_save(*PRODUCTS[0], "Ravi Kumar (Engineering)", actor)
     records = storage.product_save(*PRODUCTS[1], "Priya Menon (DPO)", actor)
@@ -781,6 +784,9 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
             loads.put_seeded(conn, sid, actor, "default")
             sources.append(sid)
         loads.put_host(conn, HOST_NOTE, actor, "default")
+    asha = users["demo-admin"]
+    storage.share_systems(users["demo-eng"]["id"], sources, asha)  # Ravi repairs everything, Dev only the code
+    storage.share_systems(users["demo-dev"]["id"], [sources[2]], asha)
     say("Products: Learner portal, Training records · 5 sources")
 
     if demo_data:
@@ -843,7 +849,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
 
     # history: three real scans per demo source, back-dated, improving over time
     repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}
-    shared = []  # the latest report of each kind is shared with viewers, read-only (a Compliance Manager's choice)
+    shared = []  # the latest report of each kind is shared with viewers, read-only (a privacy officer's choice)
     for n, (v, ago) in enumerate(((1, 60), (2, 30), (3, 7))):
         last = _run(
             storage,

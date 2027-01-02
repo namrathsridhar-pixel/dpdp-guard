@@ -132,13 +132,10 @@ def test_a_reply_time_that_no_longer_exists_does_not_change_an_open_case(people)
 def test_the_policy_page_shows_the_extra_questions_with_what_they_rest_on(people):
     login, storage = people
     c = login("compliance_manager")
-    html = c.get("/records/policies?step=security").text
-    assert "Good practice" in html and "second step to sign in" in html and "Good to improve" not in html
-    c.post("/policy/security", data={"mfa": "No", "own_devices": "open", "next": "security"})
-    html = c.get("/records/policies?step=security").text
-    assert "Good to improve" in html and "one stolen password is not enough" in html
-    assert "It does not change any result" in html
-    assert "clinic_exemption" not in c.get("/records/policies?step=children").text  # only for health services
-    c.post("/profile", data={"name": "Clinic", "sectors": "health"})
-    assert 'name="clinic_exemption"' in c.get("/records/policies?step=children").text
-    assert "ART Act 2021, s.23" in c.get("/records/policies?step=retention").text
+    html = c.get("/records/policies?topic=security").text
+    assert "Good practice" in html and "a second step when staff sign in" in html and 'id="advice"' not in html
+    c.post("/records/policies/security", data={"second_step": "no", "devices": "open"})
+    html = c.get("/records/policies?topic=security").text
+    assert 'id="advice"' in html and "one stolen password is not enough" in html
+    # an exemption for children is asked once, at the activity that uses it, and the topic only shows it
+    assert "exemption" not in html and 'name="exempt"' in c.get("/records/register/new").text

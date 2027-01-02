@@ -50,15 +50,15 @@ cannot see, and your data register is compared with what the scans find. Everyth
   check** on DPDP Act and Rules only, visible to whoever ran it.
 - **DPDP questionnaire:** 13 guided steps for the compliance officer (notice, consent, rights, security,
   protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
-  answer is linked to the duty it evidences; with the scans, all 59 duties in the rule pack are asked or checked.
-- **Data register:** your record of processing (what, why, legal basis, how long, who receives it), with what the scans
-  found but nobody declared listed as a to-do.
+  answer is linked to the duty it evidences; with the scans, all 62 duties in the rule pack are asked or checked.
+- **Data register, vendors and notices:** one entry for each thing you do with personal data (what, why, whose, why it is
+  allowed, how long, who else gets it), one list of vendors, and each version of your privacy notice, read point by point.
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
-- **Accuracy you can check:** 835 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
+- **Accuracy you can check:** 843 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
   163 of 172 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
-  31 December 2026 with rule pack 1.18.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
+  2 January 2027 with rule pack 1.19.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 
@@ -108,7 +108,11 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_PASSWORD` | unset | One shared password (HTTP Basic) for a small deployment |
 | `DPDP_OIDC_ISSUER`, `DPDP_OIDC_CLIENT_ID`, `DPDP_OIDC_CLIENT_SECRET` | unset | Single sign-on (OIDC). Turns local sign-in off |
 | `DPDP_OIDC_NAME` | `your organisation's SSO` | Label on the sign-in button |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
+| `DPDP_OIDC_ROLES_CLAIM` | by service | Where the service writes roles: `roles` for Microsoft, none for Google, else `realm_access.roles` |
+| `DPDP_OIDC_DOMAIN` | unset | Google only, and needed there: the domain of your organisation. Several with commas |
+| `DPDP_SCAN_MEMORY_MB`, `DPDP_SCAN_DISK_MB` | `4000`, `2000` | The most one scan may use. A scan that needs more is ended, and says so |
+| `DPDP_SCAN_PROCESS` | `1` | Each scan runs in a process of its own. `0` runs it inside the app |
+| `DPDP_PUBLIC_URL` | unset | The https address that people open. Needed behind a proxy |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
 | `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |

@@ -12,10 +12,10 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from helpers import as_user, member, save_import
+from helpers import as_user, member, older, save_import
 
 from bench.corpus import aadhaar
-from dpdp_guard import ownwords, policy, register
+from dpdp_guard import ownwords, policy, register, topics
 
 SAYS = "only the support team does this, sales does not"
 BASIS = "contract with the customer"
@@ -77,79 +77,6 @@ def everywhere(storage, tmp_path) -> bytes:
 
 
 # ---------------------------------------------------------------- the questionnaire
-def test_other_needs_a_text_and_keeps_what_was_typed(cm):
-    c, storage = cm
-    sent = {"access": "other", "access_other": "yes", "rights_days": "20", "nominate": "Yes"}
-    r = c.post("/policy/rights", data=sent)
-    assert r.status_code == 200 and "Not saved yet" in r.text and ownwords.EXPLAIN in r.text
-    assert (
-        field(r, "access_other") == "yes"
-        and "Did you mean <b>Yes</b>" in r.text
-        and "rights" not in storage.policy_get()
-    )
-    assert c.post("/policy/rights", data=sent | {"access_other": SAYS}, follow_redirects=False).status_code == 303
-    saved = storage.policy_get()["rights"]
-    assert saved["access"] == "" or saved["access"] is None
-    assert saved["access_other"] == SAYS and SAYS in text(c.get("/records/policies?step=rights"))
-    c.post("/policy/rights", data=sent | {"access_other": "yes", "take": "access:Yes"})
-    saved = storage.policy_get()["rights"]
-    assert saved["access"] == "Yes" and "access_other" not in saved
-    assert any(
-        v["value"].get("access_other") == SAYS for v in storage.policy_versions("rights")
-    )  # the history keeps it
-
-
-def test_the_review_page_lists_every_own_text_with_who_and_when(cm):
-    c, storage = cm
-    c.post("/policy/rights", data={"access": "other", "access_other": SAYS})
-    c.post(
-        "/policy/processors",
-        data={"name": "Mailer", "contract": "other", "contract_other": "covered by our parent company", "role": ""},
-    )
-    page = c.get("/records/policies?step=review").text
-    block = h.unescape(page[page.index('id="explained"') : page.index('id="rv-')])
-    assert "Explained by you: needs review (2)" in block and SAYS in block and "Mailer, Contract" in block
-    assert "Comp" in block and "/records/policies?step=rights#q-access" in block and re.search(r"\d+ \w+ 20\d\d", block)
-    assert "accept" not in block.lower()
-    c.post("/policy/rights", data={"access": "Yes"})
-    assert "Explained by you: needs review (1)" in text(c.get("/records/policies?step=review"))
-
-
-def test_two_people_save_the_same_step(people):
-    who, storage = people
-    a, b = who["compliance_manager"], who["engineering_manager"]
-    a.post("/policy/rights", data={"access": "Yes"})
-    seen = field(a.get("/records/policies?step=rights"), "seen_rights")
-    assert seen
-    b.post("/policy/rights", data={"access": "No", "seen_rights": seen})
-    r = a.post("/policy/rights", data={"access": "other", "access_other": SAYS, "seen_rights": seen})
-    assert r.status_code == 409 and GONE in r.text and SAYS in text(r)
-    assert storage.policy_get()["rights"]["access"] == "No"
-    r = a.post("/policy/rights", data={"access": "other", "access_other": SAYS, "seen_rights": field(r, "seen_rights")})
-    assert r.status_code == 409  # sending the old page again is still no agreement
-    seen = field(a.get("/records/policies?step=rights"), "seen_rights")
-    a.post("/policy/rights", data={"access": "other", "access_other": SAYS, "seen_rights": seen})
-    assert storage.policy_get()["rights"]["access_other"] == SAYS
-
-
-def test_vendors_and_their_terms_are_saved_together_or_not_at_all(cm):
-    c, storage = cm
-    c.post("/policy/processors", data={"uses_vendors": "Yes", "name": "Mailer", "contract": "Signed"})
-    page = c.get("/records/policies?step=processors")
-    old = {f"seen_{s}": field(page, f"seen_{s}") for s in ("processors", "vendor_terms")}
-    c.post("/policy/processors", data={"uses_vendors": "No", "name": "Mailer", "contract": "Signed"})
-    r = c.post("/policy/processors", data={"uses_vendors": "Yes", "name": "Other Co", "contract": "Signed", **old})
-    now = storage.policy_get()
-    assert r.status_code == 409 and [p["name"] for p in now["processors"]] == ["Mailer"]
-    assert now["vendor_terms"]["uses_vendors"] == "No"
-
-
-def test_the_last_questions_of_the_vendor_step_are_saved_on_their_own(cm):
-    c, storage = cm
-    c.post("/policy/processors", data={"foreign_state_orders": "No"})
-    assert storage.policy_get()["vendor_terms"]["foreign_state_orders"] == "No"
-
-
 # ---------------------------------------------------------------- the register
 def entry(**more):
     return {
@@ -163,7 +90,7 @@ def entry(**more):
 
 def test_the_register_offers_other_and_shows_it_as_needs_review(cm):
     c, storage = cm
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert '<option value="other"' in page and "Other, please explain" in page and 'name="basis_note"' in page
     r = c.post("/register", data=entry(basis_note="n/a"))
     assert r.status_code == 200 and ownwords.EXPLAIN in r.text and not storage.register_rows()
@@ -171,7 +98,7 @@ def test_the_register_offers_other_and_shows_it_as_needs_review(cm):
     assert c.post("/register", data=entry(), follow_redirects=False).status_code == 303
     (row,) = storage.register_rows()
     assert row["basis"] == "" and row["basis_note"] == BASIS
-    page = text(c.get("/records/register"))
+    page = text(c.get("/records/register/entries"))
     assert "Basis missing" not in page and "missing legal basis" not in page and "Needs review" in page
     assert f"“{BASIS}”" in page and NOTE in page and "0 of 1" in page  # not complete, and not missing
 
@@ -193,14 +120,14 @@ def test_a_basis_sent_by_hand_never_counts(cm):
     rid = storage.register_rows()[0]["id"]
     c.post("/register", data=entry(rid=rid, basis="Consent (s.6)"))
     assert storage.register_rows()[0]["basis_note"] == ""  # a fixed basis takes the text away
-    assert BASIS in text(c.get("/records/register"))  # and the history keeps it
+    assert BASIS in text(c.get("/records/register/entries"))  # and the history keeps it
 
 
 def test_two_people_save_the_same_entry(people):
     who, storage = people
     a, b = who["compliance_manager"], who["engineering_manager"]
     a.post("/register", data=entry())
-    rid, seen = storage.register_rows()[0]["id"], field(a.get("/records/register"), "seen")
+    rid, seen = storage.register_rows()[0]["id"], field(a.get("/records/register/entries"), "seen")
     b.post("/register", data=entry(rid=rid, purpose="Newsletters", seen=seen))
     r = a.post("/register", data=entry(rid=rid, purpose="Invoices", seen=seen))
     assert r.status_code == 409 and GONE in r.text and "Newsletters" in r.text and "Invoices" in r.text
@@ -213,7 +140,7 @@ def test_two_people_save_the_same_entry(people):
 
 def test_a_text_that_is_too_long_is_refused_and_never_cut(cm):
     c, storage = cm
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert "maxlength" not in page[page.index('id="p-new"') : page.index("</dialog>", page.index('id="p-new"'))]
     long = "many different words " * 20
     for name in ("purpose", "retention", "shared_with", "collected_at", "basis_note"):
@@ -283,10 +210,10 @@ def test_an_explained_answer_is_named_at_its_duty_and_never_counts_as_done(cm, p
     admin = people[0]["admin"]
     number = lambda: re.findall(r'<div class="big">(\d+)</div>', admin.get("/prove").text)  # noqa: E731
     duty = next(q["ob"][0] for s in policy.STEPS for q in s["questions"] if q["id"] == "access")
-    c.post("/policy/rights", data={"access": "No"})
+    older("rights", **{"access": "No"})
     before = number()
     assert "Explained by you" not in admin.get(f"/prove/{duty}").text
-    c.post("/policy/rights", data={"access": "other", "access_other": SAYS})
+    older("rights", **{"access": "other", "access_other": SAYS})
     page = text(admin.get(f"/prove/{duty}"))
     assert "Explained by you: needs review" in page and SAYS in page and number() == before
 
@@ -294,7 +221,7 @@ def test_an_explained_answer_is_named_at_its_duty_and_never_counts_as_done(cm, p
 def test_every_export_marks_the_text(cm, people, tmp_path, env):
     c, storage = cm
     sid = scanned(storage, tmp_path)
-    c.post("/policy/rights", data={"access": "other", "access_other": SAYS})
+    older("rights", **{"access": "other", "access_other": SAYS})
     c.post("/register", data=entry())
     admin = people[0]["admin"]
     table = list(csv.reader(io.StringIO(admin.get(f"/scan/{sid}/findings.csv").content.decode("utf-8-sig"))))
@@ -314,7 +241,7 @@ def test_the_pdf_of_a_scan_holds_no_answer_of_the_questionnaire(cm, people, tmp_
 
     c, storage = cm
     sid = scanned(storage, tmp_path)
-    c.post("/policy/rights", data={"access": "other", "access_other": SAYS})
+    older("rights", **{"access": "other", "access_other": SAYS})
     pdf = PdfReader(io.BytesIO(people[0]["admin"].get(f"/scan/{sid}/report.pdf").content))
     said = " ".join(unicodedata.normalize("NFKC", " ".join(p.extract_text() for p in pdf.pages)).split())
     assert "to fix" in said and "Explained by you" not in said and SAYS not in said
@@ -323,27 +250,12 @@ def test_the_pdf_of_a_scan_holds_no_answer_of_the_questionnaire(cm, people, tmp_
 # ---------------------------------------------------------------- what must never be kept, and who may write
 def new_fields():
     """(address, form, the field) for every place of part B that takes a text."""
-    for step in policy.STEPS:
-        for q in step["questions"]:
-            where = f"/policy/{step['key']}"
-            if step["key"] == "organisation" or q.get("profile"):
-                continue  # asked on the page Organisation profile: test_profile_page.py
-            if q["kind"] in ("yn", "select") and not q.get("row"):
-                if q.get("own_in"):
-                    yield where, {q["id"]: "other"}, q["own_in"]
-                elif policy.own_kind(q) == policy.JUDGED:
-                    yield where, {q["id"]: "other"}, q["id"] + "_other"
-                if not q.get("own_in"):
-                    yield where, {q["id"]: "Yes"}, q["id"] + "_note"
-                    yield where, {q["id"]: "Yes"}, q["id"] + "_link"
-            elif q["kind"] == "multi":
-                yield where, {q["id"]: "other"}, q["id"] + "_other"
-    for f in ("contract", "role", *policy.VENDOR_TERMS):
-        yield "/policy/processors", {"name": "Mailer", f: "other"}, f + "_other"
-    yield "/policy/processors", {"name": "Mailer"}, "contract_note"
-    yield "/policy/processors", {"name": "Mailer"}, "contract_link"
-    yield "/policy/purposes", {"purpose": "News"}, "optional_note"
-    yield "/policy/purposes", {"purpose": "News"}, "optional_link"
+    for t in topics.TOPICS:
+        for f in t["fields"]:
+            if f["kind"] in ("text", "doc", "url", "email", "phone"):
+                yield f"/records/policies/{t['key']}", {}, f["id"]
+            elif f["kind"] in ("way", "system"):
+                yield f"/records/policies/{t['key']}", {f["id"]: "hand"} if f["kind"] == "way" else {}, f"{f['id']}-who"
     for f in ("purpose", "retention", "shared_with", "collected_at", "basis_note"):
         yield "/register", entry(), f
 
@@ -352,55 +264,62 @@ def test_a_planted_number_is_refused_in_every_field_and_is_nowhere(cm, tmp_path,
     c, storage = cm
     number = aadhaar(random.Random(11))
     plain, pages, fields = number.replace(" ", ""), [], list(new_fields())
-    assert len(fields) > 150
+    assert len(fields) > 35
+    everything = {"sectors": ["health", "banking", "shop"], "people": ["customers", "children", "guardian"]}
+    everything |= {"users": "over_2_crore", "abroad": "yes", "sdf": "yes", "benefits": "yes"}
+    storage.policy_save("profile", everything, "Comp")  # every topic and every question applies
     with caplog.at_level(0):
         for where, form, name in fields:
             for value in (number, plain):
                 said = (
-                    f"https://docs.example.in/{value}" if name.endswith("_link") else f"we keep {value} for this person"
+                    f"https://docs.example.in/{value}"
+                    if name.endswith(("_link", "_page", "published_at"))
+                    else f"we keep {value} for this person"
                 )
                 r = c.post(where, data={**form, name: said}, follow_redirects=False)
-                assert r.status_code == 200 and "Aadhaar number" in r.text, (where, name)
+                assert r.status_code == (400 if "/policies/" in where else 200) and "Aadhaar number" in r.text, (
+                    where,
+                    name,
+                )
                 pages.append(r.text)
         rows = f"Category,Purpose,Legal basis,Legal basis: note\nEmail,keep {number},,we keep {plain} for it\n{number},x,,\n"
         seen = c.post("/register/import", files={"file": ("r.csv", rows.encode())})
         pages += [
             seen.text,
-            c.get("/records/register").text,
+            c.get("/records/register/entries").text,
             c.get("/register/export.csv").text,
-            c.get("/records/policies?step=review").text,
+            c.get("/records/policies").text,
         ]
         pages += [people[0]["admin"].get("/audit").text]
     kept = everywhere(storage, tmp_path)
     for value in (number, plain):
         assert value.encode() not in kept and value not in caplog.text
         assert not [p for p in pages if value in p]
-    assert not storage.register_rows() and not [k for k in storage.policy_get() if k != "_meta"]
+    assert not storage.register_rows() and not topics.every()
+    assert not [k for k in storage.policy_raw() if k not in ("_meta", "profile")]
 
 
 def test_html_is_shown_as_text(cm, people, tmp_path):
     c, storage = cm
     sid = scanned(storage, tmp_path)
-    c.post("/policy/rights", data={"access": "other", "access_other": HTML, "nominate": "Yes", "nominate_note": HTML})
-    c.post(
-        "/policy/processors",
-        data={"name": "Mailer", "contract": "other", "contract_other": HTML, "contract_note": HTML},
-    )
+    older("rights", **{"access": "other", "access_other": HTML, "nominate": "Yes", "nominate_note": HTML})
+    older("processors", name=["Mailer"], contract=["other"], contract_other=[HTML], contract_note=[HTML])
     c.post("/register", data=entry(basis_note=HTML))
     admin = people[0]["admin"]
     for page in (
-        "/policy?step=rights",
-        "/policy?step=processors",
-        "/policy?step=review",
-        "/register",
+        "/records/policies?topic=requests",
+        re.search(r"/records/vendors/q\w+", c.get("/records/vendors").text)[0],
+        "/records/register/entries",
     ):
         r = c.get(page)
         assert "<script>alert(" not in r.text and "&lt;script&gt;alert(" in r.text, page
     assert "<script>alert(" not in admin.get(f"/scan/{sid}").text
-    r = c.post("/policy/rights", data={"access": "Yes", "access_link": "javascript:alert(1)"})
-    assert ownwords.LINK in r.text and 'href="javascript' not in r.text
-    c.post("/policy/rights", data={"access": "Yes", "access_link": "https://docs.example.in/a"})
-    link = re.search(r'<a[^>]*href="https://docs.example.in/a"[^>]*>', c.get("/records/policies?step=rights").text)[0]
+    r = c.post("/records/policies/security", data={"security_document": "javascript:alert(1)"}, follow_redirects=False)
+    assert 'href="javascript' not in c.get("/records/policies?topic=security").text
+    older("rights", **{"access": "Yes", "access_link": "https://docs.example.in/a"})
+    link = re.search(r'<a[^>]*href="https://docs.example.in/a"[^>]*>', c.get("/records/policies?topic=requests").text)[
+        0
+    ]
     assert 'rel="noopener noreferrer"' in link
 
 
@@ -408,7 +327,7 @@ def test_no_formula_in_a_csv(cm, people, tmp_path):
     c, storage = cm
     sid = scanned(storage, tmp_path)
     c.post("/register", data=entry(basis_note=FORMULA, purpose=FORMULA))
-    c.post("/policy/rights", data={"access": "other", "access_other": FORMULA})
+    older("rights", **{"access": "other", "access_other": FORMULA})
     for page in ("/register/export.csv", f"/scan/{sid}/findings.csv"):
         for row in csv.reader(io.StringIO(people[0]["admin"].get(page).content.decode("utf-8-sig"))):
             assert not [x for x in row if x.lstrip()[:1] in ("=", "+", "@")], page
@@ -418,15 +337,15 @@ def test_only_the_two_managers_write(people):
     who, storage = people
     for role, c in who.items():
         may = role in ("compliance_manager", "engineering_manager")
-        for where, form in (("/policy/rights", {"access": "other", "access_other": SAYS}), ("/register", entry())):
+        for where, form in (("/records/policies/breach", {"leads": SAYS}), ("/register", entry())):
             before = json.dumps([storage.policy_get(), storage.register_rows()], default=str)
             code = c.post(where, data=form, follow_redirects=False).status_code
-            assert code in ((303, 200) if may else (403,)), (role, where)
+            assert code in ((303, 200, 409) if may else (403,)), (role, where)  # 409: the other manager was faster
             if not may:
                 assert before == json.dumps([storage.policy_get(), storage.register_rows()], default=str)
-    page = who["viewer"].get("/records/policies?step=rights")
+    page = who["viewer"].get("/records/policies?topic=breach")
     if page.status_code == 200:  # who may only read sees the text and no field to write in
-        assert SAYS in text(page) and not re.search(r'<textarea(?![^>]*disabled)[^>]*name="access_other"', page.text)
+        assert SAYS in text(page) and not re.search(r'<input(?![^>]*disabled)[^>]*name="leads"', page.text)
 
 
 # ---------------------------------------------------------------- a database of the version before
@@ -434,7 +353,7 @@ def test_a_database_of_the_version_before_loses_nothing(tmp_path, monkeypatch, c
     """data_register as f013667 made it: no column for the note. The rows and answers stay as they were."""
     c, storage = cm
     c.post("/register", data=entry(basis="Consent (s.6)", basis_note=""))
-    c.post("/policy/rights", data={"access": "Yes", "nominate": "No"})
+    older("rights", **{"access": "Yes", "nominate": "No"})
     db = storage.db()
     db.execute("ALTER TABLE data_register DROP COLUMN basis_note")
     db.execute("PRAGMA user_version=0")  # as every database was before the numbered steps

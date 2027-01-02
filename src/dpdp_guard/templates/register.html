@@ -126,7 +126,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if wz %}</section><section class="wz full" data-wz="4" hidden><div class="wz-l">Step 4 of 4 · Who receives it</div><p class="q-t">Which vendors or services receive it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-s">Shared with</label>
 <input class="input" id="{{ id }}-s" name="shared_with" data-max="300" value="{{ v.shared_with or '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list"{% if e and e.wrong.get('shared_with') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'shared_with') }}
-<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/records/policies?step=processors">DPDP questionnaire → Vendors and transfers</a>.</div></div>
+<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/records/vendors">Vendors</a>.</div></div>
 {% if wz %}</section>{% else %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
 <input class="input" id="{{ id }}-c" name="collected_at" data-max="300" value="{{ v.collected_at or '' }}" placeholder="e.g. Sign-up form, mobile app"{% if e and e.wrong.get('collected_at') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'collected_at') }}
 <div class="help">Optional.</div></div>{% endif %}
@@ -141,6 +141,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 
 {% block content %}
 {% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
+{% if older or activities %}<div class="callout info" id="activities" style="margin-bottom:14px"><div>{% if older %}<b>Your entries can become activities.</b> One activity says what you do with several types of data. <a href="/records/register/older">{{ '1 to confirm' if older == 1 else older ~ ' to confirm' }}</a>{% endif %}{% for a in activities %}{% if loop.first %}{% if older %}<br>{% endif %}<b>Activities:</b> {% endif %}<a href="/records/register/{{ a.id }}">{{ a.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</div></div>{% endif %}
 {% if message %}<div class="card reg-first" role="alert"><b>{{ message }}</b></div>{% endif %}
 {% set FIELD = {'purpose': 'Purpose', 'basis': 'Legal basis', 'basis_note': 'Legal basis: note', 'retention': 'How long', 'shared_with': 'Shared with', 'collected_at': 'Where collected'} %}
 {% macro as_typed() %}{% for k in ['category', 'purpose', 'basis', 'basis_note', 'retention', 'shared_with', 'collected_at'] %}<input type="hidden" name="{{ k }}" value="{{ typed[k] or '' }}">{% endfor %}{% endmacro %}
@@ -219,7 +220,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-t{{ loop.index }}">Declare</button>{% endif %}</div>{% endfor %}
 {% for s in svc_todo %}<div class="todo"><span class="ic" aria-hidden="true">!</span>
 <div class="tx"><b>{{ s.name }}</b> <span class="small muted">receives data, not declared</span><div class="xs muted">{{ s.where|short_where }}</div></div>
-{% if can('register.edit') %}<a class="btn btn-sm" href="/records/policies?step=processors">Add vendor</a>{% endif %}</div>{% endfor %}
+{% if can('register.edit') %}<a class="btn btn-sm" href="/records/vendors">Add vendor</a>{% endif %}</div>{% endfor %}
 {% for r in incomplete %}<div class="todo"><span class="ic warn" aria-hidden="true">?</span>
 <div class="tx"><b>{{ r.title }}</b> <span class="small muted">{% if r.missing %}missing {{ r.missing|join(', ') }}{% endif %}{{ ', and ' if r.missing and r.explained }}{% if r.explained %}legal basis explained by you: needs review{% endif %}</span>{% if r.explained %}<div class="xs muted">“{{ r.explained }}” {{ ask }}</div>{% endif %}</div>
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-r{{ r.id }}">{{ 'Complete' if r.missing else 'Open' }}</button>{% endif %}</div>{% endfor %}

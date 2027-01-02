@@ -1,0 +1,2 @@
+{# The records of the organisation: the register, vendors, notices, policies. here: the page that is open #}
+<nav class="rnav" aria-label="Your records">{% for href, label in [('/records/register', 'Data register'), ('/records/vendors', 'Vendors'), ('/records/notices', 'Notices'), ('/records/policies', 'Policies')] %}<a href="{{ href }}"{% if href == here %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>

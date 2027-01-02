@@ -86,3 +86,11 @@ sub_rules:
   "14(3)": 30
   "14(4)": 30
   "14(5)": 30
+schedules:  # of the Rules
+  First: 32
+  Second: 34
+  Third: 35
+  Fourth: 36
+  Fifth: 38
+  Sixth: 40
+  Seventh: 40

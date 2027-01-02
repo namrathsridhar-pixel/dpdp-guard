@@ -47,7 +47,7 @@ def test_scenario_databases_give_the_intended_result(tmp_path, kind):
         # 100 of 30,000 rows were read: nothing wrong was found, and that is not proof for the other rows
         sampled = {k: out.pop(k) for k in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003")}
         assert set(sampled.values()) == {"Not Tested"}, sampled
-        for rid in ("DB-INV-004", "DB-SEC-005"):  # they only ask
+        for rid in ("DB-INV-004", "DB-SEC-005", "DB-SEC-006"):  # they only ask
             assert out.pop(rid) == "Not Tested" and r["checks"][rid]["nothing_to_ask"], rid
         assert set(out.values()) == {"Passed"} and {"DB-RET-001", "DB-RET-002", "DB-CON-001"} <= set(out), out
     else:
@@ -71,4 +71,4 @@ def test_controls_page_lists_every_requirement_with_its_section(env):
     member(storage, "asha", [])
     cm = member(storage, "cara", ["compliance_manager"])
     html = as_user(env, cm["id"]).get("/prove").text
-    assert html.count('href="/prove/') == 59 and "/legal/act.pdf" in html and "/legal/rules.pdf" in html
+    assert html.count('href="/prove/') == 62 and "/legal/act.pdf" in html and "/legal/rules.pdf" in html

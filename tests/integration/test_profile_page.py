@@ -28,7 +28,7 @@ def _seen(html):
 
 
 def _number(html):
-    return int(re.search(r'class="pf-n"><b>(\d+)</b> of 59', html).group(1))
+    return int(re.search(r'class="pf-n"><b>(\d+)</b> of 62', html).group(1))
 
 
 def test_the_profile_is_saved_with_who_and_shown_again(people):
@@ -41,7 +41,7 @@ def test_the_profile_is_saved_with_who_and_shown_again(people):
     html = c.get("/profile").text
     assert "Last saved by Priya, " in html
     assert (
-        _number(html) == 59 - 6 - 3 - 1 - 1 - 2 - 1 - 2
+        _number(html) == 62 - 6 - 3 - 1 - 1 - 2 - 1 - 2
     )  # SDF, children, guardian, benefits, Third Schedule, Consent Manager, transfers
     assert storage.org_name() == "Made-up Academy"
 
@@ -92,9 +92,9 @@ def test_the_other_pages_show_the_fact_and_do_not_ask_it_again(people):
     client, _ = people
     c = client("priya")
     c.post("/profile", data=FULL)
-    html = c.get("/records/policies?step=children").text
-    assert 'name="processes_children"' not in html and "Children under 18: No</b>" in html
-    assert 'name="status"' not in c.get("/records/policies?step=sdf").text
+    html = c.get("/records/policies").text
+    assert "Children and guardians</b> Does not apply, as your" in html and 'id="t-children"' in html
+    assert 'name="status"' not in c.get("/records/policies?topic=sdf").text
     assert c.get("/records/policies?step=organisation", follow_redirects=False).headers["location"] == "/profile"
 
 
@@ -102,7 +102,7 @@ def test_older_answers_count_until_the_profile_is_saved(people):
     client, storage = people
     c = client("priya")
     storage.policy_save("children", {"processes_children": "Yes", "disability": "No"}, "Priya")
-    c.post("/policy/children", data={"method": "held"})  # the page of the step no longer asks for the two facts
+    c.post("/records/policies/children", data={"parent_check": "held"})  # the topic does not ask for the two facts
     assert storage.policy_get()["children"]["processes_children"] == "Yes"
     assert "children" in storage.policy_get()["profile"]["people"]
 

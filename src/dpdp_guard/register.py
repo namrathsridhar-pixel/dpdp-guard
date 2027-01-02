@@ -22,6 +22,7 @@ NOT_REGISTERED = {"CREDENTIAL"}  # sign-in secrets are a security matter, not a 
 BASES = [
     *("Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"),
     "Exempt purpose (s.17(1))",  # a legal claim, a court, an offence, a foreign contract, a merger, a loan default
+    "Research or statistics (s.17(2)(b))",  # only with the standards of the Second Schedule (Rule 16)
 ]
 
 ASK = "The Act does not name this basis. Ask a lawyer which one fits."
@@ -219,10 +220,80 @@ def is_declared(service: str, rows, processors=()) -> bool:
     return False
 
 
-def compare(report, rows, processors=(), custom=()):
+# ---------------------------------------------------------------- is a type recorded for this system?
+def says_where(row: dict) -> bool:
+    """Whether an entry says in which systems its data is. An older entry never does, and an activity may not say it yet."""
+    return bool(row.get("systems") or row.get("nowhere"))
+
+
+def recorded(kind: str, rows, system: str = "") -> str:
+    """Whether a type of data that a scan found is in the records: "no", "which" (only some of "PAN or Aadhaar"), "here"
+    (for this system), "open" (the entry does not say for which system) or "elsewhere" (only for other systems). system: the
+    ID of the system that was scanned. Without it nobody can ask for a system, and the type alone is compared."""
+    names = set(kind.split("|"))
+    mine = [r for r in rows if r["category"] in names]
+    if not mine:
+        return "no"
+    if {r["category"] for r in mine} != names:
+        return "which"
+    if not system:
+        return "here"
+    states = set()
+    for c in names:
+        own = [r for r in mine if r["category"] == c]
+        states.add(
+            "here"
+            if any(system in r.get("systems", ()) for r in own)
+            else "open"
+            if not all(map(says_where, own))
+            else "elsewhere"
+        )
+    return next(s for s in ("elsewhere", "open", "here") if s in states)
+
+
+OLDER = (
+    "older"  # the question about all older entries together: they become activities first, and then say their systems
+)
+
+
+def asks_where(found: dict[str, Any], rows, labels: dict) -> dict[str, dict]:
+    """The question "Which systems is this used in?", once for each activity and once for all older entries together, however
+    many types of data they hold. found: {type: where} that no entry records for the system. {ID: {"text", "types"}}."""
+    out: dict[str, dict] = {}
+    for kind in found:
+        for r in rows:
+            if r["category"] in kind.split("|") and not says_where(r):
+                key = r.get("activity") or OLDER
+                q = out.setdefault(key, {"name": r.get("activity_name") or "", "types": []})
+                if (name := labels.get(kind, kind)) not in q["types"]:
+                    q["types"].append(name)
+    for key, q in out.items():
+        q["text"] = (
+            "Your older entries do not say in which systems the data is"
+            if key == OLDER
+            else f"{q['name']}: which systems is this used in?"
+        )
+    return out
+
+
+def for_system(rows, system: str) -> tuple[list[dict], set[str]]:
+    """(the entries whose period counts in this system, the types that are recorded for other systems only). A type keeps
+    the periods of the activities of this system, and of those that do not say where they happen. Where only other systems
+    are named, every period stays in the comparison, so old rows are still found, but nothing can pass."""
+    if not system:
+        return list(rows), set()
+    kinds: dict[str, list[dict]] = {}
+    for r in rows:
+        kinds.setdefault(r["category"], []).append(r)
+    near = {c: [r for r in own if system in r.get("systems", ()) or not says_where(r)] for c, own in kinds.items()}
+    return [r for r in rows if r in (near[r["category"]] or kinds[r["category"]])], {c for c in kinds if not near[c]}
+
+
+def compare(report, rows, processors=(), custom=(), system: str = ""):
     """Data-register checks for one organisation scan, in the shape of points.control items.
 
-    processors: names from the DPDP questionnaire; a service named there counts as declared (REG-003)."""
+    processors: names from the DPDP questionnaire; a service named there counts as declared (REG-003). system: the ID of
+    the system that was scanned: then a type must be recorded for this system (recorded)."""
     meta = report.get("meta") or {}
     if meta.get("scan_type") == "public" or rows is None:
         return []
@@ -240,6 +311,7 @@ def compare(report, rows, processors=(), custom=()):
     looked = ((report.get("inventory") or {}).get("database") or {}).get("looked") or {}
     left = (((report.get("inventory") or {}).get("database") or {}).get("chosen") or {}).get("left") or []
     declared = {r["category"] for r in rows}
+    state = {k: recorded(k, rows, system) for k in cats}
     out = []
 
     def item(rid, outcome, evidence, own=0):
@@ -262,8 +334,10 @@ def compare(report, rows, processors=(), custom=()):
         return it
 
     if cats:
-        missing = [k for k in cats if not set(k.split("|")) & declared]
-        which = [k for k in cats if set(k.split("|")) & declared and not set(k.split("|")) <= declared]
+        missing = [k for k in cats if state[k] == "no"]
+        which = [k for k in cats if state[k] == "which"]
+        elsewhere = [k for k in cats if state[k] == "elsewhere"]
+        unsaid = asks_where({k: cats[k] for k in cats if state[k] == "open"}, rows, labels)
         if missing:
             it = item(
                 "REG-001",
@@ -272,13 +346,17 @@ def compare(report, rows, processors=(), custom=()):
             )
             it["declare"] = [{"key": k, "label": labels.get(k, k), "focus": k.split("|")[0]} for k in missing]
             out.append(it)
-        elif which:  # a form asks for "government ID" and only PAN is declared
+        elif which or elsewhere or unsaid:  # a form asks for "government ID" and only PAN is declared
             said = [
                 f"{labels.get(k, k)}: which ones? Declared: "
                 + ", ".join(sorted(labels.get(x, x) for x in set(k.split("|")) & declared))
                 + f" · {'; '.join(cats[k])}"
                 for k in which
             ]
+            said += [
+                f"{labels.get(k, k)} is recorded, but not for this system · {'; '.join(cats[k])}" for k in elsewhere
+            ]
+            said += [f"{q['text']} · {', '.join(q['types'])}" for q in unsaid.values()]
             out.append(item("REG-001", "Needs Review", said))
         elif why := access.not_whole(looked.get("part"), looked.get("refused")):
             out.append(item("REG-001", "Not Tested", [f"{why}, so more types of data may be there"]))
@@ -308,6 +386,7 @@ def compare(report, rows, processors=(), custom=()):
                 open_.append(
                     f"{label(r)}: kept {r['retention']}, but Rule 8(3) asks for at least one year. Is this right?"
                 )
+        open_ += _longer(rows)
         if incomplete:
             gone = [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete]
             out.append(item("REG-002", "Failed", gone + open_ + own, len(own)))
@@ -326,6 +405,21 @@ def compare(report, rows, processors=(), custom=()):
             )
         else:
             out.append(item("REG-003", "Passed", [f"{n} declared · seen at {services[n]}" for n in services]))
+    return out
+
+
+def _longer(rows) -> list[str]:
+    """What is open about a longer period, once for each activity: a law without its period, and a legal hold that is over."""
+    from .activities import held, hold_said
+
+    out = []
+    for r in {r["activity"]: r for r in rows if r.get("activity")}.values():
+        if r.get("law") and not period_days(r.get("law_keep")):
+            out.append(f"{r['activity_name']}: a law asks you to keep it longer, but how long is not said")
+        if held(r.get("hold")) == "over":
+            out.append(
+                f"{r['activity_name']}: the legal hold is over ({hold_said(r['hold'])}). Delete what is too old now"
+            )
     return out
 
 
@@ -427,6 +521,7 @@ _BASIS_WORDS = {  # what a record may call each basis of the Act; anything else 
     BASES[2]: ("legal obligation", "legal obligation to disclose to the state", "s.7(d)", "section 7(d)"),
     BASES[3]: ("employment", "employment purposes", "s.7(i)", "section 7(i)"),
     BASES[4]: ("exempt purpose", "exemption", "legal claim", "s.17", "s.17(1)", "section 17", "section 17(1)"),
+    BASES[5]: ("research", "statistics", "archiving", "s.17(2)", "s.17(2)(b)", "section 17(2)", "section 17(2)(b)"),
 }
 
 

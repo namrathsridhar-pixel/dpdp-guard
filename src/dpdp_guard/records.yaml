@@ -1,0 +1,84 @@
+# The words of the records: activities.py, vendors.py, notices.py. The law is in rulepack/legal; each clause here was read there.
+
+# "Why is it allowed?" One choice. group, the words of the form, the clause, and the older name of the same basis (register.BASES)
+basis:
+  consent: {group: "Consent", text: "They agreed", clause: "", law: "s.6", old: "Consent (s.6)"}
+  given: {group: "Allowed without consent (section 7)", text: "They gave it to us themselves, for this purpose", clause: "7(a)", law: "s.7(a)", old: "Legitimate use (s.7)"}
+  employment: {group: "Allowed without consent (section 7)", text: "Employment", clause: "7(i)", law: "s.7(i)", old: "Employment (s.7(i))"}
+  law: {group: "Allowed without consent (section 7)", text: "A law makes us give it to the State", clause: "7(d)", law: "s.7(d)", old: "Legal obligation (s.7)"}
+  order: {group: "Allowed without consent (section 7)", text: "A judgment, decree or order", clause: "7(e)", law: "s.7(e)", old: "Legitimate use (s.7)"}
+  emergency: {group: "Allowed without consent (section 7)", text: "A medical emergency", clause: "7(f)", law: "s.7(f)", old: "Legitimate use (s.7)"}
+  epidemic: {group: "Allowed without consent (section 7)", text: "Treatment during an epidemic or another threat to public health", clause: "7(g)", law: "s.7(g)", old: "Legitimate use (s.7)"}
+  disaster: {group: "Allowed without consent (section 7)", text: "Help during a disaster or a breakdown of public order", clause: "7(h)", law: "s.7(h)", old: "Legitimate use (s.7)"}
+  benefit: {group: "Allowed without consent (section 7)", text: "A benefit, licence or certificate of the State", clause: "7(b)", law: "s.7(b)", old: "Legitimate use (s.7)"}
+  state: {group: "Allowed without consent (section 7)", text: "A function of the State under a law", clause: "7(c)", law: "s.7(c)", old: "Legitimate use (s.7)"}
+  claim: {group: "Exempt purpose (section 17(1))", text: "To enforce a legal right or claim", clause: "17(1)(a)", law: "s.17(1)(a)", old: "Exempt purpose (s.17(1))"}
+  court: {group: "Exempt purpose (section 17(1))", text: "Work of a court, a tribunal or a regulator", clause: "17(1)(b)", law: "s.17(1)(b)", old: "Exempt purpose (s.17(1))"}
+  offence: {group: "Exempt purpose (section 17(1))", text: "To prevent or investigate an offence", clause: "17(1)(c)", law: "s.17(1)(c)", old: "Exempt purpose (s.17(1))"}
+  abroad: {group: "Exempt purpose (section 17(1))", text: "People outside India, under a contract with somebody outside India", clause: "17(1)(d)", law: "s.17(1)(d)", old: "Exempt purpose (s.17(1))"}
+  merger: {group: "Exempt purpose (section 17(1))", text: "An approved merger or transfer of companies", clause: "17(1)(e)", law: "s.17(1)(e)", old: "Exempt purpose (s.17(1))"}
+  default: {group: "Exempt purpose (section 17(1))", text: "Assets of a person who defaulted on a loan", clause: "17(1)(f)", law: "s.17(1)(f)", old: "Exempt purpose (s.17(1))"}
+  research: {group: "Exempt purpose (section 17(2))", text: "Research, archiving or statistics, with no decision about a person", clause: "17(2)(b)", law: "s.17(2)(b), Rule 16", old: "Research or statistics (s.17(2)(b))"}
+
+# "Exemption used" for children: the Fourth Schedule. Part A is about who you are, Part B about the purpose. limit: how far it goes
+children:
+  A1: {text: "Clinic, mental health establishment or healthcare professional", limit: "Only health services to the child, as far as her health needs them"}
+  A2: {text: "Allied healthcare professional", limit: "Only to support a treatment or referral plan, as far as her health needs it"}
+  A3: {text: "Educational institution", limit: "Only tracking for its educational activities or for the safety of enrolled children"}
+  A4: {text: "Crèche or day care", limit: "Only tracking for the safety of the children in its care"}
+  A5: {text: "Transport for a school, crèche or day care", limit: "Only the location during the travel, for the safety of the children"}
+  B1: {text: "A duty under a law in the interests of a child", limit: "Only as far as that duty needs it"}
+  B2: {text: "A benefit, service or certificate in the interests of a child (section 7(b))", limit: "Only as far as giving it needs it"}
+  B3: {text: "An account for e-mail", limit: "Only to create the account, and the account is for e-mail only"}
+  B4: {text: "The real-time location of a child", limit: "Only for her safety, protection or security"}
+  B5: {text: "To keep harmful content away from a child", limit: "Only as far as that needs it"}
+  B6: {text: "To confirm that a person is not a child", limit: "Only as far as that check needs it"}
+
+# Typical activities of a sector, to start with. They are suggestions: none counts before a person confirmed it. Why it is
+# allowed and how long the data is kept stay empty on purpose: nobody should accept a legal reason without thinking.
+typical:
+  education:
+    - {name: "Enrol learners", purpose: "To create the account and give access to the course", people: [customers], data: [NAME, EMAIL, PHONE, DOB, ADDRESS]}
+    - {name: "Take course payments", purpose: "To collect the fee and give a receipt", people: [customers], data: [NAME, EMAIL, BANK, UPI]}
+    - {name: "Send course updates", purpose: "To tell learners about dates, results and changes", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Answer questions", purpose: "To help learners who write or call", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Issue certificates", purpose: "To prove that a learner finished the course", people: [customers], data: [NAME, DOB, ISSUED_ID]}
+    - {name: "Pay staff", purpose: "To pay salaries and the contributions on them", people: [employees], data: [NAME, BANK, PAN, INCOME]}
+    - {name: "Hire people", purpose: "To choose people for open jobs", people: [applicants], data: [NAME, EMAIL, PHONE, ADDRESS]}
+  shop:
+    - {name: "Deliver orders", purpose: "To send what a customer bought", people: [customers], data: [NAME, ADDRESS, PHONE]}
+    - {name: "Take payments and refunds", purpose: "To collect the price and pay it back after a return", people: [customers], data: [NAME, BANK, UPI]}
+    - {name: "Run customer accounts", purpose: "To let customers sign in and see their orders", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Answer questions and returns", purpose: "To help customers after a purchase", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Send offers", purpose: "To tell customers about new products", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Work with sellers", purpose: "To list their products and pay them", people: [contacts], data: [NAME, EMAIL, PHONE, BANK, PAN]}
+    - {name: "Pay staff", purpose: "To pay salaries and the contributions on them", people: [employees], data: [NAME, BANK, PAN, INCOME]}
+  health:
+    - {name: "Register patients", purpose: "To know who the patient is at each visit", people: [customers], data: [NAME, DOB, GENDER, PHONE, ADDRESS]}
+    - {name: "Treat patients", purpose: "To keep the record that the treatment needs", people: [customers], data: [NAME, HEALTH]}
+    - {name: "Send appointment reminders", purpose: "To remind patients of a visit", people: [customers], data: [NAME, PHONE]}
+    - {name: "Bill patients and insurers", purpose: "To collect the cost of a treatment", people: [customers], data: [NAME, HEALTH, BANK]}
+    - {name: "Send samples to a laboratory", purpose: "To get test results for a patient", people: [customers], data: [NAME, DOB, HEALTH]}
+    - {name: "Pay staff", purpose: "To pay salaries and the contributions on them", people: [employees], data: [NAME, BANK, PAN, INCOME]}
+  banking:
+    - {name: "Open an account or a loan file", purpose: "To take in an application and identify the person", people: [customers], data: [NAME, DOB, ADDRESS, PAN, PHONE, EMAIL]}
+    - {name: "Decide on a loan", purpose: "To see whether a person can pay it back", people: [customers], data: [NAME, PAN, INCOME, BANK]}
+    - {name: "Collect repayments", purpose: "To take instalments and remind people of them", people: [customers], data: [NAME, PHONE, BANK]}
+    - {name: "Answer questions and complaints", purpose: "To help customers who write or call", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Prevent fraud", purpose: "To stop payments that the customer did not make", people: [customers], data: [NAME, DEVICE_ID, BANK]}
+    - {name: "Pay staff", purpose: "To pay salaries and the contributions on them", people: [employees], data: [NAME, BANK, PAN, INCOME]}
+  general:
+    - {name: "Answer questions", purpose: "To help people who write or call", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Run customer accounts", purpose: "To let customers sign in and use the service", people: [customers], data: [NAME, EMAIL, PHONE]}
+    - {name: "Send news", purpose: "To tell people who asked for it about our work", people: [customers], data: [NAME, EMAIL]}
+    - {name: "Work with suppliers", purpose: "To order from them and pay them", people: [contacts], data: [NAME, EMAIL, PHONE, BANK]}
+    - {name: "Pay staff", purpose: "To pay salaries and the contributions on them", people: [employees], data: [NAME, BANK, PAN, INCOME]}
+    - {name: "Hire people", purpose: "To choose people for open jobs", people: [applicants], data: [NAME, EMAIL, PHONE, ADDRESS]}
+
+# the name of a sector in "Start with typical activities of ..."
+of:
+  education: "a school or an online academy"
+  shop: "an online shop"
+  health: "a clinic"
+  banking: "a lender"
+  general: "a small company"

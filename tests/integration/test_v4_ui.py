@@ -46,7 +46,7 @@ def test_register_page_to_do_panels_and_export(env):
     member(storage, "asha", [])  # the first person to sign in becomes Admin
     cm = member(storage, "cara", ["compliance_manager"])
     c = as_user(env, cm["id"])
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert (
         "Record data we hold" in html and 'dialog class="panel" id="p-new"' in html and "Nothing declared yet" in html
     )
@@ -55,7 +55,7 @@ def test_register_page_to_do_panels_and_export(env):
         data={"category": "EMAIL", "purpose": "Order updates", "basis": "Consent (s.6)", "retention": "3 years"},
     )
     c.post("/register", data={"category": "PHONE", "purpose": "OTP", "basis": "Consent (s.6)", "retention": ""})
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert "checked as 1095 days" in html  # how the scan checks the retention period
     assert "Retention missing" in html and ">To do <" in html and "missing how long you keep it" in html
     assert 'id="p-r' in html and "Save changes" in html  # each row edits in its own side panel
@@ -64,57 +64,28 @@ def test_register_page_to_do_panels_and_export(env):
     assert "Email,Order updates,Consent (s.6),,3 years" in csv
 
 
-def test_policy_page_sections_status_and_save_bar(env):
-    """v5: the policy profile is a guided questionnaire: a task list of steps, one step at a time, Save and
-    continue, and Check your answers at the end."""
+def test_policy_page_topics_state_and_dates(env):
+    """SPEC-6: topics with one state each in place of a questionnaire of thirteen steps."""
     _, _, storage = env
     member(storage, "asha", [])  # the first person to sign in becomes Admin
     cm = member(storage, "cara", ["compliance_manager"])
     c = as_user(env, cm["id"])
     html = c.get("/records/policies").text
-    for sec in (
-        "contacts",
-        "notice",
-        "consent",
-        "purposes",
-        "rights",
-        "security",
-        "breach",
-        "retention",
-        "children",
-        "processors",
-        "sdf",
-        "review",
-    ):
-        assert f'data-step="{sec}"' in html
-    assert "steps complete" in html and "Step 1 of 12" in html and "Not started" in html
-    assert "Retention schedule" not in html.split("<nav")[0]  # the schedule lives on the register page now
-    assert "No vendors yet" in c.get("/records/policies?step=processors").text
-    r = c.post(
-        "/policy/processors",
-        data={
-            "name": ["Mailer"],
-            "service": ["Email"],
-            "country": ["India"],
-            "contract": ["No contract"],
-            "expires": [""],
-            "categories": ["Email"],
-            "contract_safeguards": "No",
-            "next": "sdf",
-        },
-        follow_redirects=False,
-    )
-    assert r.headers["location"].startswith("/records/policies?step=sdf")  # Save and continue goes to the next step
-    assert storage.policy_get()["vendor_terms"]["contract_safeguards"] == "No"
-    c.post(
-        "/policy/breach",
-        data={"owner": "CISO", "board_report_hours": "72", "plan": "BR v1", "tested": "2026-03-09", "next": "breach"},
-    )
-    html = c.get("/records/policies?step=processors").text
-    assert "Mailer: No contract" in html and 'chip bad">No contract' in html and "What to do:" in html
-    assert "No: Contracts require the security safeguards" in html  # the honest No fails POL-014
-    html = c.get("/records/policies?step=breach").text
-    assert "9 March 2026" in html  # dates shown the Indian way
+    for key in ("requests", "consent", "security", "breach", "deleting", "children", "sdf", "benefits"):
+        assert f'id="t-{key}"' in html
+    assert "Step 1 of" not in html and "Retention schedule" not in html.split("<nav")[0]
+    given = {
+        "leads": "CISO",
+        "tells_board": "CISO",
+        "tells_people": "CISO",
+        "plan": "BR v1",
+        "plan_tested": "2026-03-09",
+    }
+    c.post("/records/policies/breach", data=given)
+    html = c.get("/records/policies?topic=breach").text
+    assert "Self-declared, no proof yet" in html and 'value="2026-03-09"' in html
+    c.post("/records/policies/breach", data={**given, "plan_tested": "2026-03-10"})
+    assert "9 March 2026" in c.get("/records/policies?topic=breach").text  # dates shown the Indian way
 
 
 def test_summary_names_the_personal_data_found(shop_report):

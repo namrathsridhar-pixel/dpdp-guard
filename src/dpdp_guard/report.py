@@ -129,7 +129,9 @@ def cite(ref) -> list[dict]:
                 }
             )
         elif "Schedule" in part:
-            out.append({"label": f"Rules, {part}", "doc": "DPDP Rules, 2025", "url": "/legal/rules.pdf", "page": None})
+            pg = (pages.get("schedules") or {}).get(part.split()[0]) if part.split()[1:2] == ["Schedule"] else None
+            url = f"/legal/rules.pdf#page={pg}" if pg else "/legal/rules.pdf"
+            out.append({"label": f"Rules, {part}", "doc": "DPDP Rules, 2025", "url": url, "page": pg})
         elif part:
             out.append({"label": part, "doc": "", "url": None, "page": None})
     return out
@@ -853,7 +855,7 @@ def render_pdf(
     html = printed.html(report, title, organisation, at, mine)
     with sync_playwright() as p:
         b = _launch(p)
-        pg = b.new_page()
+        pg = b.new_context(offline=True).new_page()  # a report needs nothing from outside
         pg.set_content(html, wait_until="load")
         pdf = pg.pdf(
             format="A4",
@@ -1514,6 +1516,7 @@ env.filters["dmy"] = dates.day
 env.filters["num"] = places.num
 env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where
+env.filters["typed"] = lambda category, labels: labels.get(category, category)
 ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's tooltip
     "scan.start": "Scan started",
     "scan.shared": "Report shared",
@@ -1534,6 +1537,7 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "register.delete": "Register entry removed",
     "register.import": "Register imported",
     "policy.save": "Questionnaire answer saved",
+    "policy.change": "Policy changed",
     "profile.set": "Profile answer saved",
     "demo.scenario": "Demo scenario loaded",
     "demo.load": "Demo data loaded",
@@ -1545,6 +1549,21 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "evidence.download": "Evidence downloaded",
     "finding.exclude": "Finding excluded",
     "dbhost.allow": "Database host allowed",
+    "inside.allowed": "Internal website allowed",
+    "inside.removed": "Internal website no longer allowed",
+    "inside.scanned": "Internal website scanned",
+    "audit.sealed": "Audit log sealed",
+    "user.end_date": "Last day set",
+    "grant.source": "System shared",
+    "grant.revoked": "System no longer shared",
+    "user.joined": "Person joined",
+    "user.roles": "Role changed",
+    "user.active": "Access given back",
+    "user.suspended": "Access suspended",
+    "user.removed": "Person removed",
+    "invitation.sent": "Invitation sent",
+    "invitation.resent": "Invitation extended",
+    "invitation.revoked": "Invitation taken back",
     "dbhost.remove": "Database host removed",
     "product.save": "Product saved",
     "schedule.add": "Schedule added",

@@ -22,6 +22,13 @@ def member(storage, sub, roles, email=None):
     return storage.sign_in(sub, email or f"{sub}@x.in", sub.title(), roles)[0]
 
 
+def older(section, /, **form):
+    """Answers as a step of the older questionnaire saved them. The page of that step is gone; the answers stay."""
+    from dpdp_guard import policy, storage
+
+    storage.policy_save(section, policy.normalise(section, form), "Priya")
+
+
 def save_import(c, preview):
     """Press "Save these changes" on the page that shows what an import would change."""
     import html

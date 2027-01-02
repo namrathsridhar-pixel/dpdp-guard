@@ -299,6 +299,90 @@ def around(sentence: str, text: str) -> str:
     return sentence
 
 
+def answers_questions(text: str, owner: str, links=(), roles=()) -> tuple[str, str] | None:
+    """(the sentence about questions, route) of the place where a notice sends questions about personal data (section 8(9)), or None.
+    roles: names such as "grievance officer": questions without a subject may go to them, but not to just anybody.
+
+    The same words stand around orders, jobs, other companies and mailboxes that nobody reads. In doubt the answer is None."""
+    lines = sentences(text)
+    known = owner if not is_local(owner) else ""
+    senders = {organisation(h) for h in re.findall(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)", text)}
+    for i, s in enumerate(lines):
+        if not (m := _rx("question").search(s)):
+            continue
+        before = lines[i - 1] if i else ""
+        here = s if way_to_act(s, owner, links) else _with_the_next(s, lines[i + 1] if i + 1 < len(lines) else "")
+        route = way_to_act(here, owner, links)
+        role = bool(match(here, roles))
+        if (
+            not route and before and (match(before, roles) or _rx("back_to").search(s))
+        ):  # "She answers questions about ..."
+            route, role = way_to_act(before, owner, links), bool(match(before, roles))
+            here = f"{before} {s}"
+        if not route or not _is_contact(route) or not _rx("question_goes").search(s[: m.start()]):
+            continue
+        said_ = _rx("harmless_in_question").sub(" ", here)
+        if any(_rx(k).search(said_) for k in ("nobody_answers", "not_an_invitation", "other_company")) or for_others(
+            here
+        ):
+            continue
+        if not known and not _rx("our_own").search(here):  # a file does not say whose address this is
+            if len(senders) > 1 or _rx("other_company").search(before):
+                continue
+        about = _subject(s, m)
+        if about is None:
+            if not role and not _rx("privacy_mailbox").search(route.split("@")[0] if "@" in route else ""):
+                continue
+        elif not about:
+            continue
+        return s, route
+    return None
+
+
+def only_for_complaints(sentence: str, officers, roles) -> bool:
+    """True when a sentence names a grievance officer, and neither a data protection officer nor questions."""
+    return bool(match(sentence, roles)) and not match(sentence, officers) and not _rx("question").search(sentence)
+
+
+def _with_the_next(sentence: str, after: str) -> str:
+    """ "Questions about your data? Write to ...": both sentences, when the second says where to write and nothing else."""
+    plain = re.sub(r"\S+@\S+|https?:\S+", " ", after)
+    other = any(_rx(k).search(plain) for k in ("about_goods", "about_other", "one_more_aim"))
+    good = _rx("asks_first").search(sentence) and _rx("then_write").search(after) and not other
+    return f"{sentence} {after}" if good else sentence
+
+
+def _subject(sentence: str, question) -> bool | None:
+    """What the questions are about: True personal data, False something else, None the sentence does not say."""
+    after = sentence[question.end() :]
+    if m := _rx("question_about").match(after):
+        rest = after[m.end() :]
+        ends = _rx("question_ends").finditer(rest)
+        if re.match(
+            r"\s*(?:how|what|why|where|which|when)\b", rest, re.I
+        ):  # "how your data is used" does not end at "is"
+            ends = (x for x in ends if not _rx("then_sent").match(rest[x.start() :]))
+        end = next(iter(ends), None)
+        about = rest[: end.start()] if end else rest
+        if end and _rx("then_sent").match(rest[end.start() :]):
+            return False
+        words = re.findall(r"[^\W\d_]+|\d+", about)
+        return bool(_rx("about_data").search(about)) and all(_rx("about_words").search(w) for w in words)
+    before = sentence[: question.start()]
+    before = before if re.search(r"[^\x00-\x7f]", sentence) else before[-40:]
+    plain = re.sub(r"\S+@\S+|https?:\S+", " ", after)
+    if any(_rx(k).search(x) for k in ("about_goods", "about_other") for x in (before, plain)):
+        return False
+    return True if _rx("about_before").search(before) and _rx("about_data").search(before) else None
+
+
+def _is_contact(route: str) -> bool:
+    """An address or a number, or a page to write on. Not a mailbox for orders, jobs or sales."""
+    if "@" in route and "://" not in route:
+        return not _rx("other_mailbox").search(route)
+    return bool(re.fullmatch(r"\+?[\d -]+", route) or _rx("contact_page").search(route))
+
+
 def links_of(page_url: str, pages) -> list[dict]:
     """The links of an inspected page, with full addresses."""
     page = next((p for p in pages if p.get("url") == page_url), {})

@@ -9,7 +9,7 @@ from dpdp_guard.scanners import website_rules as rules
 
 
 def site(text=None, lang="en"):
-    obs = json.loads((Path(__file__).parents[1] / "fixtures/website/obs_good.json").read_text())
+    obs = json.loads((Path(__file__).parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
     if text is not None:
         obs["notice_docs"] = [
             {"url": "https://acme.example/privacy", "kind": "linked", "text": text, "lang": lang, "inspected": True}

@@ -7,6 +7,7 @@ with Load demo data in the top-right corner that fills it all for a scenario.
 import importlib
 
 import pytest
+from helpers import older
 
 from dpdp_guard import demo, policy, rulepack, scenarios
 
@@ -77,27 +78,14 @@ def test_follow_up_questions_and_not_applicable():
     assert sdf["POL-015"] == "Failed"
 
 
-def test_policy_steps_save_and_continue_and_review(local):
+def test_an_older_answer_and_the_page_where_it_is_answered_now(local):
     c, storage = local
-    html = c.get("/records/policies").text
-    assert "Step 1 of 12" in html and "About your organisation" not in html and 'id="demo-open"' in html
-    r = c.post(
-        "/policy/security",
-        data={"encryption": "Yes", "access_control": "No", "monitoring": "Maybe", "next": "breach"},
-        follow_redirects=False,
-    )
-    assert r.headers["location"] == "/records/policies?step=breach&saved=security"
+    assert 'id="demo-open"' not in c.get("/records/policies").text
+    older("security", encryption="Yes", access_control="No", monitoring="Maybe")
     saved = storage.policy_get()["security"]
     assert saved["encryption"] == "Yes" and saved["access_control"] == "No" and saved["monitoring"] == ""
-    page = c.get("/records/policies?step=security").text
-    assert "No: Access control" in page and "Needs attention" in page and 'href="/prove#S2"' in page
-    review = c.get("/records/policies?step=review").text
-    assert (
-        "Check your answers" in review
-        and 'href="/records/policies?step=security"' in review
-        and "Not answered" in review
-    )
-    assert "/records/policies?step=security" in c.get("/prove/S2").text  # every duty says where it is answered
+    assert "You said no: Access control" in c.get("/records/policies").text
+    assert "/records/policies?topic=security" in c.get("/prove/S2").text  # every duty says where it is answered
 
 
 def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch):
@@ -105,7 +93,7 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
     monkeypatch.setenv("DPDP_DEMO_SITE", "1")
     for page in ("/register", "/policy"):
         html = c.get(page).text
-        head = html.split('class="guide"')[0] if page == "/register" else html.split('class="pq"')[0]
+        head = html.split('class="guide"')[0] if page == "/register" else html.split('id="t-requests"')[0]
         assert 'id="demo-open"' in head  # in the page header, not further down
     r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/records/policies"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/records/policies?scenario=negative")
@@ -116,7 +104,7 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
 
 def test_register_is_guided(local):
     c, _ = local
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert "Declare what scans found" in html and "Complete every entry" in html and "Add what scans cannot see" in html
     assert (
         "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html
