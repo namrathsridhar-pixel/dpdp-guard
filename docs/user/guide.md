@@ -165,6 +165,9 @@ checked).
 - **Came back after a fix** means the same gap was seen again on the same source.
 - **Passed after the check changed** means our own check was updated in between, so nobody can call it a fix.
 
+**Waiting for acceptance**, a tab under **Fix**, holds what a scan did not find any more and nobody accepted yet. These problems do not count
+as open. Whoever may accept a repair sees them on **Home** under **Waiting for you**. Nobody can accept their own repair; the list says so.
+
 Filter by source, type, status or dates, and press **Download** for a spreadsheet an auditor can read. It holds names,
 dates, results and places, never a value. You see only the record of scans you may see.
 
@@ -344,6 +347,17 @@ A problem at one place, such as an Aadhaar number in the code, always stays with
 On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.
 The tiles for Amazon, Azure, Google Cloud SQL, Supabase, Neon and MongoDB Atlas fill in the port and say where to find the name of
 the server. Is yours not there? Export the tables as CSV and use Files.
+
+**Connect** has two ways. Both ask for the same things.
+
+| Way | What you do |
+|---|---|
+| **Paste one line** | Paste the connection string that your database service shows, such as `postgresql://reader:password@db.example.in:5432/shop`. It stays hidden. It also chooses the kind of database and the port |
+| **Fill in the fields** | Type the server, the database, the user and the password |
+
+If you paste the whole line into **Server**, it moves to **Paste one line**. Write special characters in the password as they are, or with
+percent signs. A line that asks for encryption is followed. A line that switches encryption off, names several servers, or starts with
+`jdbc:` is not accepted, and the page says why.
 
 | Encrypted line | What it means |
 |---|---|

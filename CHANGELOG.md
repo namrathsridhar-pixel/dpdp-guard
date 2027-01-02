@@ -23,6 +23,12 @@ so the dates below are the dates the work landed, not release dates.
 - A save that broke off in the middle left its first half for the next save. It is taken back at once now.
 
 ### Added
+- **A repair that waits has its own place.** Home shows **Waiting for you** to whoever may accept a repair, and **Fix** has the tab **Waiting
+  for acceptance** with the button in each row. Whoever repaired an issue sees it there without the button, and why. Before, such an issue
+  stood under **Closed**, and nobody was told. The number of open issues is counted as before.
+- **Connect a database with one pasted line.** **Paste one line** and **Fill in the fields** stand side by side. A line in the field **Server**
+  moves to the right place. The line chooses the kind of database, a password in it may hold @ : / ? # %, and a cloud's `sslmode=require` is
+  kept. The line stays hidden, and no error repeats a part of it. A password with a + works for MongoDB now.
 - **The demo is a whole company now.** `dpdp-guard demo seed` makes an online school for adults: two code repositories that work together, a
   website before and after the repair, six activities, six vendors, a notice in two versions, policies with facts, two requests and one closed
   exercise. Every day is counted from today. `--no-records` leaves the records out. Issues have owners and dates, one repair waits to be

@@ -19,7 +19,7 @@ The records of the school stay as they are.
 | 1. Start, 1 min | Priya: the first page | "The main duties of the DPDP Act start on 13 May 2027. I will show you in 20 minutes where a company stands, with proof." | Two ways: **Quick check** and **Vidya Online Academy** |
 | 2. Quick check, 4 min | **Website**, `http://127.0.0.1:8000/demo-site/before/`, start | "We open the site like a first-time visitor. We never send a form." | 3 to fix, 11 need review, in about 10 seconds |
 | | Open **Trackers load before people choose** | "Google and Meta were contacted before the visitor chose anything. Here are the words of the law." | Section 6 |
-| 3. Home, 1 min | Priya: **Vidya Online Academy** | "Five steps, and always one next thing to do." | "Next: A page or form does not use a secure connection", 40 open issues, 5 with an owner. **Due soon**: two requests of learners, and a contract that ends in 20 days |
+| 3. Home, 1 min | Priya: **Vidya Online Academy** | "Five steps, and always one next thing to do." | "Next: A page or form does not use a secure connection", 40 open issues, 5 with an owner. **Due soon**: two requests of learners, and a contract that ends in 20 days. **Waiting for you**: 19 repairs, first the one that Ravi marked as repaired |
 | 4. Set up, 1 min | Tick and untick **Children under 18** | "Ten facts about the company decide which duties apply. Look at the number on the right." | 48 duties, 51 with the tick, before anything is saved |
 | 5. Record, 3 min | **Data register** | "What you do with personal data, why, and for how long. Most companies have this nowhere." | 6 activities. **Issue certificates** has no period. Under the list: a type of data that a scan saw and nobody wrote down |
 | | **Vendors** | "Who else gets the data, and is there a contract?" | 6 vendors: **Sahayo Helpdesk** has no contract. Above them Google Analytics and Meta Pixel, seen on the website and not in the list |
@@ -29,7 +29,7 @@ The records of the school stay as they are.
 | 8. Owner, 1 min | Priya: choose **Ravi Kumar** and a date, **Assign** | "Now it has a name on it." | |
 | 9. Repair, 1 min | Ravi: the same issue, **Repair it in the demo database**, **Mark as repaired** | "In a real company your team repairs it. We never change a database." | "Only a new scan can say that it is fixed" |
 | 10. Check again, 1 min | Ravi: **Scan ... again** | "Nobody can close it by a click. The scan looks again." | About 20 seconds, then "A scan did not find it any more" |
-| 11. Accept, 1 min | Priya: **Accept the repair** | "Whoever repaired it may not accept it. That is what an auditor asks for." | The issue leaves the list: 64 open |
+| 11. Accept, 1 min | Priya: **Fix**, **Waiting for acceptance**, then **Accept the repair** beside the issue | "Whoever repaired it may not accept it. That is what an auditor asks for." | 64 open since the scan. The issue moves from **Waiting for acceptance** to **Closed**. Ravi sees it there too, without the button |
 | 12. Prove, 2 min | Priya: **Prove**, **Breach response**, the duty of Rule 7(2)(b), open **Breach response plan v2**, tick what it holds, **Accept** | "Nila handed this in. I read it and accept it. Nobody accepts their own document." | 2 of 48 duties with proof before, 3 after |
 | | **Evidence pack**, **Download** | "If the Board asks what you knew and when, this is your answer. Which of your systems shall we look at first?" | A ZIP file |
 
@@ -93,7 +93,7 @@ choose Settings and enter the `academy_reader` password (it is sealed and never 
 | Notices | One notice in two versions. Version 2 is the text of the repaired website, with the link of its page. The app opened the page and saw English and Hindi |
 | Policies | Facts in 5 topics. Open on purpose: people cannot name another person yet, logs are kept for 6 months, no way to delete in the Learner app |
 | Requests and breaches | Two requests of learners, due in 6 and in 24 days, and one closed breach exercise |
-| Owners | Ravi has 3 open issues of the database: one is 2 days late, one is due in 4 days. Dev has 2 of the learner app. Ravi repaired one more, **50 rows contain card numbers**: the next scan did not find it, and it waits for Priya under **Closed** |
+| Owners | Ravi has 3 open issues of the database: one is 2 days late, one is due in 4 days. Dev has 2 of the learner app. Ravi repaired one more, **50 rows contain card numbers**: the next scan did not find it, and it waits for Priya under **Waiting for acceptance**. 18 more problems went away between two scans, and nobody marked them as repaired |
 | Documents | Two that Nila handed in and Priya accepted: the security measures with the last training, and the delivery record of the notice. The breach plan waits for Priya |
 | History | 14 scans over the last two months: 3 of the learner app, 2 of the Learner API, 3 of the database and 3 of each website |
 | Shared with viewers | The latest reports of the code, of the database and of the repaired website |
