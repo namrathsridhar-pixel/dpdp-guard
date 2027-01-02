@@ -109,7 +109,9 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width, story):
 
         # 1, 2: the first page, and a quick check of a website that stays apart from the organisation
         first = priya.look("/")
-        assert "Quick check" in first and ("My organisation" if story == "scenario" else "Vidya Online Academy") in first
+        assert (
+            "Quick check" in first and ("My organisation" if story == "scenario" else "Vidya Online Academy") in first
+        )
         priya.look("/quick?kind=website")
         priya.page.fill("#url", f"{url}/demo-site/before/")
         priya.page.locator("form[action='/quick'] button.btn-primary").click()
