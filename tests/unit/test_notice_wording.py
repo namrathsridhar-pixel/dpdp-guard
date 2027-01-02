@@ -11,7 +11,7 @@ import pytest
 
 from dpdp_guard.scanners import website_rules as wr
 
-BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 CONTACT = "Write to privacy@acme.example with any question about your personal data."
 
 

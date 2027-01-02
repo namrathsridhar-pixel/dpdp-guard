@@ -16,7 +16,7 @@ RULES = PACK["rules"]
 
 
 def test_complete_risk_catalogue():
-    raw = yaml.safe_load((rulepack.ROOT / "rules.yaml").read_text())
+    raw = yaml.safe_load((rulepack.ROOT / "rules.yaml").read_text(encoding="utf-8"))
     assert raw["version"] == PACK["version"]
     assert set(raw["severity_levels"]) == set(points.SEV_ORDER)
     assert set(wr.OUTCOMES) <= set(raw["outcomes"])

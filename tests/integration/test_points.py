@@ -10,7 +10,7 @@ import pytest
 from dpdp_guard import points
 from dpdp_guard.scanners.website import build_result
 
-OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
