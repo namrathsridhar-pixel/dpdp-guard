@@ -570,6 +570,7 @@ def test_7_an_address_inside_a_network_is_refused(link):
     assert notices.read_link("http://[::1]/")["state"] == "failed"
 
 
+@pytest.mark.slow  # needs a browser
 @pytest.mark.parametrize("to", ["http://127.0.0.1:{port}/inside", "http://10.0.0.5/", "http://169.254.169.254/latest"])
 def test_7_a_public_page_that_leads_inside_is_refused(to, monkeypatch):
     """A page on this computer stands for the public one: only its name counts as public here, also for the guard of the

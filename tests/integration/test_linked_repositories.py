@@ -85,6 +85,51 @@ def test_the_sign_up_example(shop):
     assert found(web, CONSENT)["linked"]["say"] == "Asked once for the whole product, at api"
 
 
+BOX = {"src/ConsentChoices.jsx": """
+export default function ConsentChoices() {
+  const give = (purpose) => fetch("/api/consents", { method: "POST", body: JSON.stringify({ purpose }) });
+  return <input type="checkbox" onChange={() => give("course_updates")} />;
+}
+"""}  # fmt: skip
+RECORD = {"consents.py": """
+from sqlalchemy import Column, DateTime, Integer, String
+class ConsentRecord(Base):
+    __tablename__ = "consent_records"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    purpose = Column(String)
+    notice_version = Column(String)
+    given_at = Column(DateTime)
+    withdrawn_at = Column(DateTime)
+@app.post("/api/consents")
+def give(body: Choice, session=Depends(get_session), current_user=Depends(get_current_user)):
+    session.add(ConsentRecord(user_id=current_user.id, purpose=body.purpose, notice_version="2026-11", given_at=now()))
+    session.commit()
+"""}  # fmt: skip
+
+
+def of(sid, rid):
+    return next((i for i in issues.every() if i["source_id"] == sid and i["lead"] == rid), None)
+
+
+def test_a_page_with_the_word_consent_is_asked_like_one_without(shop):
+    """A web app that asks for consent has the word in a file, and its API has the record. The file is a hint and no problem
+    at one place, so the other repository counts here too."""
+    web, api = shop("web", WEB | BOX, "Shop"), shop("api", API | RECORD, "Shop")
+    i = of(web, CONSENT)
+    assert i["place"] != CONSENT  # the scan names the file
+    assert i["life"] == "elsewhere" and i["linked"]["say"].startswith("Handled in api")
+    linked.say("default", web, api, "no", "Asha")
+    assert of(web, CONSENT)["open"] and of(web, CONSENT)["title"] == "No record of consent was found"
+
+
+def test_a_hint_in_a_file_is_not_moved_to_another_system(shop):
+    """Nobody has a complete record. The file with the hint stays open at its own repository."""
+    web = shop("web", WEB | BOX, "Shop")
+    shop("api", API, "Shop")
+    assert of(web, CONSENT)["open"]
+
+
 def test_without_a_product_each_repository_stands_alone(shop):
     web, _api = shop("web", WEB), shop("api", API | LOGS)
     assert found(web, LOG)["open"] and "linked" not in found(web, LOG)
