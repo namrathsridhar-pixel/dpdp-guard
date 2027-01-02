@@ -31,7 +31,13 @@ def data_summary(session: Session = Depends(get_session), current_user: Learner 
     learner = session.query(Learner).filter_by(id=current_user.id).first()
     courses = session.query(Enrolment).filter_by(learner_id=current_user.id).count()
     write_audit(session, current_user.id, "viewed own data")
-    return {"full_name": learner.full_name, "email": learner.email, "mobile": learner.mobile, "courses": courses}
+    return {
+        "full_name": learner.full_name,
+        "employee_code": learner.employee_code,
+        "email": learner.email,
+        "mobile": learner.mobile,
+        "courses": courses,
+    }
 
 
 @router.patch("/app/me")

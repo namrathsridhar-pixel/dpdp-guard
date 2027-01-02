@@ -4,7 +4,7 @@ import { asJson, read } from "../server.js";
 
 const WORDS = {
   course_updates: "Tell me about changes in my courses",
-  recommendations: "Tell me about new courses",
+  recommendations: "Optional course recommendations by email",
 };
 
 // What the learner agreed to. The Learner API keeps the record.

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy settings · Vidya Online Academy</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="index.html"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 8.5c4.6-1.6 8.600-1.100 12 1.500 3.400-2.600 7.400-3.100 12-1.500v15c-4.600-1.600-8.600-1.100-12 1.500-3.400-2.600-7.400-3.100-12-1.500z" fill="#f2b134"/><path d="M16 10v15" stroke="#0c3b3a" stroke-width="2"/></svg>Vidya Online Academy</a><nav aria-label="Main"><a href="courses.html">Courses</a> <a href="register.html">Register</a> <a href="contact.html">Contact and grievances</a> <a href="privacy.html">Privacy notice</a> <a href="hi/privacy.html" hreflang="hi" lang="hi">हिन्दी</a></nav></div></header>
+<main class="wrap page narrow"><h1>Privacy settings</h1>
+<p>Here you see what you agreed to, and you can change it at any time. Your courses and certificates stay the same, whatever you choose.</p>
+<form id="settings">
+<label class="tick"><input type="checkbox" id="analytics"> <b>Analytics cookies</b> They show us which pages are used. Without them we do not count your visit.</label>
+<label class="tick"><input type="checkbox" id="recommendations"> <b>Course recommendations by email</b> At most one message a month.</label>
+<div class="choices"><button type="submit">Save my choices</button> <button type="button" id="withdraw" class="second">Withdraw all consent</button></div>
+<p role="status" id="said"></p></form>
+<p>For everything else, such as a copy of your data or its deletion, write to privacy@academy.example. See our <a href="privacy.html">privacy notice</a>.</p></main>
+<footer><div class="wrap"><div><b>Vidya Online Academy</b><p>Short courses for public servants across India.</p></div>
+<div><b>Learn</b><a href="courses.html">All courses</a><a href="course.html">Digital governance essentials</a><a href="register.html">Create an account</a></div>
+<div><b>Academy</b><a href="contact.html">Contact and grievances</a><a href="privacy.html">Privacy notice</a><a href="privacy-settings.html">Privacy settings</a></div>
+<p class="small">Vidya Online Academy is a made-up school. There are no real courses, people or payments here.</p></div></footer>
+<script>
+const analytics=document.getElementById('analytics'),news=document.getElementById('recommendations'),said=document.getElementById('said');
+analytics.checked=localStorage.getItem('consent')==='all';
+news.checked=localStorage.getItem('recommendations')==='yes';
+function keep(words){localStorage.setItem('consent',analytics.checked?'all':'none');localStorage.setItem('recommendations',news.checked?'yes':'no');said.textContent=words;}
+document.getElementById('settings').onsubmit=e=>{e.preventDefault();keep('Saved. Your choices count from now on.');};
+document.getElementById('withdraw').onclick=()=>{analytics.checked=news.checked=false;keep('You have withdrawn your consent. We stop from now on.');};
+</script>
+</body>
+</html>

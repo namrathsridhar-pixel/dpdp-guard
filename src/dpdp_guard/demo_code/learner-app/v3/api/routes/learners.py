@@ -16,6 +16,7 @@ log = logging.getLogger("learners")
 
 class NewLearner(BaseModel):
     full_name: str
+    employee_code: str
     email: str
     mobile: str
 
@@ -27,6 +28,7 @@ def register(body: NewLearner, request: Request, session: Session = Depends(get_
     now = datetime.utcnow()
     learner = Learner(
         full_name=body.full_name,
+        employee_code=body.employee_code,
         email=body.email,
         mobile=body.mobile,
         created_at=now,

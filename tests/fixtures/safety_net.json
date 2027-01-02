@@ -137,9 +137,9 @@
   },
   "locations": {
    "api/routes/my_data.py:30": "check: CODE-DPR-001, CODE-SEC-006",
-   "api/routes/my_data.py:38": "check: CODE-DPR-002",
-   "api/routes/my_data.py:61": "check: CODE-DPR-003",
-   "api/routes/my_data.py:73": "check: CODE-DPR-004",
+   "api/routes/my_data.py:44": "check: CODE-DPR-002",
+   "api/routes/my_data.py:67": "check: CODE-DPR-003",
+   "api/routes/my_data.py:79": "check: CODE-DPR-004",
    "jobs/delete_old_data.py:13": "check: CODE-RET-001",
    "web/src/components/ConsentChoices.jsx:11": "check: CODE-CON-001"
   }

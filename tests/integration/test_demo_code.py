@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -133,6 +134,27 @@ def test_the_code_really_works(code, name, tmp_path):
     folder = shutil.copytree(code[name], tmp_path / "code")  # the app writes its log there
     done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout[-1500:]
+
+
+@pytest.mark.parametrize("name", ["app 1", "app 2", "app 3"])
+def test_the_app_asks_for_the_same_things_as_the_website(code, name):
+    """One story: the form of the website, the page of the app, its API, its table and its import name the same four things,
+    in the same words."""
+    site = (Path(demo.__file__).parent / "demo_site" / "after" / "register.html").read_text("utf-8")
+    fields = dict(re.findall(r"<label>([^<]+) <input[^>]*name=\"(\w+)\"", site))
+    assert fields == {
+        "Full name": "full_name",
+        "Employee code": "employee_code",
+        "Official email": "email",
+        "Mobile number": "mobile",
+    }
+    read = lambda f: (code[name] / f).read_text("utf-8")  # noqa: E731
+    page = re.sub(r"\s+", " ", read("web/src/pages/Register.jsx"))
+    assert dict(re.findall(r'<label> ([^<{]+) <input name="(\w+)"', page)) == fields
+    assert re.search(r"We use your [^.]+\.", site)[0] in page
+    for file in ("api/routes/learners.py", "api/models.py", "jobs/import_learners.py", "tests/test_learners.py"):
+        assert all(f in read(file) for f in fields.values()), file
+    assert all(f'"{f}"' in read("api/routes/my_data.py") for f in fields.values())  # and the learner sees them
 
 
 def test_every_address_and_number_is_made_up(code):

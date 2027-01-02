@@ -1,4 +1,9 @@
-LEARNER = {"full_name": "Learner One", "email": "learner.one@example.org", "mobile": "00000 00000"}
+LEARNER = {
+    "full_name": "Learner One",
+    "employee_code": "EMP-0001",
+    "email": "learner.one@example.org",
+    "mobile": "00000 00000",
+}
 
 
 def test_everybody_sees_the_courses(client):

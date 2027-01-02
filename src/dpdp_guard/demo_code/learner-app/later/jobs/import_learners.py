@@ -7,7 +7,7 @@ from datetime import datetime
 from api.database import new_session
 from api.models import Learner
 
-COLUMNS = ("full_name", "email", "mobile")
+COLUMNS = ("full_name", "employee_code", "email", "mobile")
 
 
 def rows(path: str) -> list[dict]:

@@ -7,10 +7,15 @@ from datetime import datetime
 from api.database import new_session
 from api.models import Learner
 
-COLUMNS = ("full_name", "email", "mobile")
+COLUMNS = ("full_name", "employee_code", "email", "mobile")
 
 # The staff list of the partner office has an extra column. Use this row to try the import.
-TRY_ROW = {"full_name": "Learner One", "email": "learner.one@example.org", "aadhaar_number": "4987 5632 1010"}
+TRY_ROW = {
+    "full_name": "Learner One",
+    "employee_code": "EMP-0001",
+    "email": "learner.one@example.org",
+    "aadhaar_number": "4987 5632 1010",
+}
 
 
 def rows(path: str) -> list[dict]:

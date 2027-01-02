@@ -18,6 +18,7 @@ class Learner(Base):
     __tablename__ = "learners"
     id = Column(Integer, primary_key=True)
     full_name = Column(String, nullable=False)
+    employee_code = Column(String)
     email = Column(String, nullable=False, unique=True)
     mobile = Column(String)
     created_at = Column(DateTime, nullable=False)

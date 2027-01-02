@@ -10,6 +10,7 @@ import dpdp_guard
 
 SITE = Path(dpdp_guard.__file__).parent / "demo_site"
 PAGES = {"index", "courses", "course", "register", "contact", "privacy"}
+MORE = {"before": set(), "after": {"privacy-settings"}}  # the page that the privacy notice names
 TRACKERS = (
     "http://www.google-analytics.com/",
     "http://connect.facebook.net/",
@@ -18,8 +19,28 @@ each_page = pytest.mark.parametrize("page", sorted(SITE.rglob("*.html")), ids=la
 
 
 @pytest.mark.parametrize("version", ["before", "after"])
-def test_the_six_pages_are_there(version):
-    assert {p.stem for p in (SITE / version).glob("*.html")} == PAGES
+def test_the_pages_are_there(version):
+    assert {p.stem for p in (SITE / version).glob("*.html")} == PAGES | MORE[version]
+
+
+def test_the_notice_names_no_page_that_does_not_exist():
+    notice = (SITE / "after" / "privacy.html").read_text("utf-8")
+    named = re.findall(
+        r"(?<![\w/<.])/([a-z][\w-]+)", re.sub(r"<head>.*?</head>|<[^>]+>|https?://\S+", "", notice, flags=re.S)
+    )
+    assert named == ["privacy-settings"]
+    assert '<a href="privacy-settings.html">/privacy-settings</a>' in notice
+
+
+def test_the_address_in_the_notice_opens_the_page(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dpdp_guard import app
+
+    monkeypatch.setenv("DPDP_DEMO_SITE", "1")
+    got = TestClient(app.app).get("/demo-site/after/privacy-settings")
+    assert got.status_code == 200 and "<h1>Privacy settings</h1>" in got.text
+    assert TestClient(app.app).get("/demo-site/before/privacy-settings").status_code == 404
 
 
 @each_page

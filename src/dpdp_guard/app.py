@@ -3626,6 +3626,8 @@ def demo_site(version: str, path: str = ""):
         raise HTTPException(404)
     root = (DEMO_SITE / version).resolve()
     target = (root / (path or "index.html")).resolve()
+    if not target.suffix:  # the privacy notice names /privacy-settings, as people write it
+        target = target.with_suffix(".html")
     if root not in target.parents and target != root or not target.is_file():
         raise HTTPException(404)
     return FileResponse(target)
