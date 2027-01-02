@@ -1,0 +1,4 @@
+# Copy this file to .env. The real values are in the secret store, never here.
+DATABASE_URL=postgresql://localhost:5432/learner_app
+PAYMENT_PAGE=https://pay.example/checkout
+SMS_URL=https://sms.example/send

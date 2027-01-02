@@ -7,7 +7,7 @@ company's branding, no real personal data.
 What it creates:
 - the organisation name and users in each role;
 - two products and their sources: the demo website (served by the app itself under /demo-site/ when
-  DPDP_DEMO_SITE=1), the demo learner-portal repository (a local folder, demo mode only), a small Academy-like
+  DPDP_DEMO_SITE=1), the code of the learner app and of the Learner API (local folders, demo mode only), a small Academy-like
   SQLite database (generated here: the "SQLite fallback"), and the saved PostgreSQL connection to the full Academy
   database on 127.0.0.1:55432 (its password is added by the owner in the app, or passed through an environment
   variable; it is never printed);
@@ -49,10 +49,14 @@ HOST_NOTE = "Academy PostgreSQL for the demo (portable server, port 55432)"
 SEEDED = [  # the sources of `demo seed`: name and target, to recognise them from before demo_data.py existed
     ("Academy website (before fix)", r"http://127\.0\.0\.1:\d+/demo-site/before/"),
     ("Academy website (after fix)", r"http://127\.0\.0\.1:\d+/demo-site/after/"),
-    ("Learner portal API", r"demo:academy-portal"),
+    ("Learner app", r"demo:learner-app"),
+    ("Learner API", r"demo:learner-api"),
     ("Academy database (reporting copy)", r"sqlite:///academy-reporting\.db"),
     ("Academy database (PostgreSQL)", r"postgresql://127\.0\.0\.1:55432/academy"),
 ]
+SEEDED_BEFORE = [
+    ("Learner portal API", r"demo:academy-portal")
+]  # the name that an earlier demo gave to the learner app
 RESET = "This deletes everything in this database, also your own data."
 REGISTER = [  # 12 categories; ISSUED_ID and DEVICE_ID are left out on purpose (undeclared: shown by REG-001)
     (
@@ -295,255 +299,37 @@ def data_dir() -> Path:
     return d
 
 
-# ---------------------------------------------------------------- the demo repository: three versions
-APP_V1 = """# Academy learner portal API (fictional demo). Version 1: before the privacy work.
-import hashlib
-import logging
-
-from fastapi import FastAPI
-
-app = FastAPI()
-log = logging.getLogger("portal")
-
-DB_PASSWORD = "Pr0d-Xq9!vT7#kLm2@wZ4"
-api_key = "a8f3k29dk3mf92kd83jf0slq83jfn2ks"
-
-TEST_AADHAAR = "4987 5632 1010"
-
-
-@app.post("/learners")
-def register(full_name: str, employee_code: str, email: str, mobile_no: str, aadhaar_number: str):
-    log.info(f"Registering {full_name} aadhaar={aadhaar_number} mobile={mobile_no}")
-    token = hashlib.md5(employee_code.encode()).hexdigest()
-    return {"ok": True, "token": token}
-
-
-@app.get("/learners/{learner_id}")
-def get_learner(learner_id: int):
-    return {"id": learner_id}
-"""
-APP_V2 = '''# Academy learner portal API (fictional demo). Version 2: secrets moved out, consent recorded.
-import logging
-import os
-
-import bcrypt
-from fastapi import FastAPI
-
-app = FastAPI()
-log = logging.getLogger("portal")
-DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
-
-
-class ConsentRecord:
-    """Consent per learner and purpose, with the notice version shown and the time of each decision."""
-    fields = ("official_id", "purpose", "notice_version", "decision", "recorded_at", "withdrawn_at")
-
-
-@app.post("/learners")
-def register(full_name: str, employee_code: str, email: str, mobile_no: str):
-    log.info(f"Registering learner mobile={mobile_no}")
-    token = bcrypt.hashpw(employee_code.encode(), bcrypt.gensalt())
-    return {"ok": True}
-
-
-@app.post("/consent/withdraw")
-def withdraw_consent(official_id: int, purpose: str):
-    return {"withdrawn": purpose}
-'''
-APP_V3 = """# Academy learner portal API (fictional demo). Version 3: masked logs, rights, grievances, erasure.
-import logging
-import os
-from datetime import datetime, timedelta
-
-from apscheduler.schedulers.background import BackgroundScheduler
-from fastapi import Depends, FastAPI
-from sqlalchemy.orm import Session
-
-from accounts import get_current_user, get_session, new_session
-from models import AuditEntry, ConsentRecord, Grievance, Learner, Nominee
-
-app = FastAPI()
-log = logging.getLogger("portal")
-DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
-LOG_RETENTION_DAYS = 365  # log_retention: Rule 6(1)(e), one year
-
-
-@app.post("/learners")
-def register(full_name: str, email: str, notice_version: str, session: Session = Depends(get_session)):
-    learner = Learner(full_name=full_name, email=email, last_active_at=datetime.utcnow())
-    session.add(learner)
-    session.flush()
-    session.add(
-        ConsentRecord(
-            learner_id=learner.id,
-            purpose="course updates",
-            notice_version=notice_version,
-            given_at=datetime.utcnow(),
-        )
-    )
-    session.commit()
-    log.info("Learner %s registered", learner.id)
-    return {"ok": True}
-
-
-@app.post("/consent/withdraw")
-def withdraw_consent(purpose: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    record = session.query(ConsentRecord).filter_by(learner_id=current_user.id, purpose=purpose).first()
-    record.withdrawn_at = datetime.utcnow()
-    session.commit()
-    return {"withdrawn": purpose}
-
-
-@app.get("/me/data")
-def data_summary(session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    learner = session.query(Learner).filter_by(id=current_user.id).first()
-    write_audit(session, current_user.id, "viewed own data")
-    return {"full_name": learner.full_name, "email": learner.email}
-
-
-@app.patch("/me")
-def update_profile(full_name: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    learner = session.query(Learner).filter_by(id=current_user.id).first()
-    learner.full_name = full_name
-    session.commit()
-    return {"updated": True}
-
-
-@app.delete("/me")
-def delete_account(session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    session.query(ConsentRecord).filter_by(learner_id=current_user.id).delete()
-    session.query(Learner).filter_by(id=current_user.id).delete()
-    session.commit()
-    return {"erased": True}
-
-
-@app.post("/grievance")
-def grievance(text: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    ticket = Grievance(learner_id=current_user.id, text=text, answer_by=datetime.utcnow() + timedelta(days=30))
-    session.add(ticket)
-    session.commit()
-    return {"ticket": ticket.id}
-
-
-@app.post("/me/nominee")
-def nomination(nominee_name: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
-    session.add(Nominee(learner_id=current_user.id, nominee_name=nominee_name))
-    session.commit()
-    return {"nominated": True}
-
-
-def write_audit(session: Session, learner_id: int, action: str):
-    session.add(AuditEntry(learner_id=learner_id, action=action, at=datetime.utcnow()))
-    session.commit()
-
-
-def erase_inactive_learners():
-    session = new_session()
-    session.query(Learner).filter(Learner.last_active_at < datetime.utcnow() - timedelta(days=1095)).delete()
-    session.commit()
-
-
-scheduler = BackgroundScheduler()
-scheduler.add_job(erase_inactive_learners, "interval", days=1)
-scheduler.start()
-"""
-MODELS_V3 = """# Academy learner portal: the tables (fictional demo).
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
-from sqlalchemy.orm import declarative_base
-
-Base = declarative_base()
-
-
-class Learner(Base):
-    __tablename__ = "learners"
-    id = Column(Integer, primary_key=True)
-    full_name = Column(String)
-    email = Column(String)
-    last_active_at = Column(DateTime)
-
-
-class ConsentRecord(Base):
-    __tablename__ = "consent_records"
-    id = Column(Integer, primary_key=True)
-    learner_id = Column(Integer, ForeignKey("learners.id"))
-    purpose = Column(String)
-    notice_version = Column(String)
-    given_at = Column(DateTime)
-    withdrawn_at = Column(DateTime)
-
-
-class AuditEntry(Base):
-    __tablename__ = "audit_entries"
-    id = Column(Integer, primary_key=True)
-    learner_id = Column(Integer)
-    action = Column(String)
-    at = Column(DateTime)
-
-
-class Grievance(Base):
-    __tablename__ = "grievances"
-    id = Column(Integer, primary_key=True)
-    learner_id = Column(Integer)
-    text = Column(String)
-    answer_by = Column(DateTime)
-
-
-class Nominee(Base):
-    __tablename__ = "nominees"
-    id = Column(Integer, primary_key=True)
-    learner_id = Column(Integer)
-    nominee_name = Column(String)
-"""
-ACCOUNTS_V3 = '''# Academy learner portal: sign-in and database sessions (fictional demo).
-import os
-
-from fastapi import HTTPException, Request
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from models import Learner
-
-new_session = sessionmaker(create_engine(os.environ["DATABASE_URL"]))
-
-
-def get_session():
-    session = new_session()
-    try:
-        yield session
-    finally:
-        session.close()
-
-
-def get_current_user(request: Request):
-    """The learner of this browser session; nobody else's data can be asked for."""
-    learner = new_session().get(Learner, request.session.get("learner_id"))
-    if learner is None:
-        raise HTTPException(401)
-    return learner
-'''
-PKG = {
-    1: '{"name": "academy-portal", "dependencies": {"react": "18.3.1", "react-ga": "3.3.1", "@segment/analytics-next": "1.70.0"}}',
-    2: '{"name": "academy-portal", "dependencies": {"react": "18.3.1", "react-ga": "3.3.1"}}',
-    3: '{"name": "academy-portal", "dependencies": {"react": "18.3.1"}}',
+# ---------------------------------------------------------------- the two demo repositories
+CODE = Path(__file__).parent / "demo_code"
+VERSIONS = {  # the folders of each version of the learner app, one laid over the other
+    1: ("every", "v1"),  # five problems, each in one place (tests/integration/test_demo_code.py names them)
+    2: ("every", "later", "v2"),  # the key and the ID number are gone, and the consent is recorded
+    3: ("every", "later", "v3"),  # the phone number is out of the log, and old accounts are deleted
 }
 
 
-def write_repo(path: Path, version: int) -> Path:
-    """Write the fictional demo repository at the given version and return its path."""
+def _write_code(path: Path, folders: list[Path]) -> Path:
+    """Copy the files of these folders to path, one folder over the other. "dot-env" becomes ".env"."""
     if path.exists():
         shutil.rmtree(path)
-    (path / "app").mkdir(parents=True)
-    (path / "app" / "main.py").write_text({1: APP_V1, 2: APP_V2, 3: APP_V3}[version], encoding="utf-8")
-    if version == 3:
-        (path / "app" / "models.py").write_text(MODELS_V3, encoding="utf-8")
-        (path / "app" / "accounts.py").write_text(ACCOUNTS_V3, encoding="utf-8")
-    (path / "package.json").write_text(PKG[version] + "\n", encoding="utf-8")
-    (path / "requirements.txt").write_text(
-        "fastapi==0.115.0\n" + {1: "", 2: "bcrypt==4.2.0\n", 3: "sqlalchemy==2.0.36\napscheduler==3.10.4\n"}[version],
-        encoding="utf-8",
-    )
-    (path / "README.md").write_text(f"# Academy learner portal (fictional demo, version {version})\n", encoding="utf-8")
+    for folder in folders:
+        for file in sorted(f for f in folder.rglob("*") if f.is_file() and "__pycache__" not in f.parts):
+            to = path / file.relative_to(folder)
+            if to.name.startswith("dot-"):
+                to = to.with_name("." + to.name.removeprefix("dot-"))
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, to)
     return path
+
+
+def write_repo(path: Path, version: int) -> Path:
+    """Write the learner app at the given version and return its path."""
+    return _write_code(path, [CODE / "learner-app" / name for name in VERSIONS[version]])
+
+
+def write_api(path: Path) -> Path:
+    """Write the Learner API, which the pages of the learner app call, and return its path."""
+    return _write_code(path, [CODE / "learner-api"])
 
 
 # ---------------------------------------------------------------- a small Academy-like database (SQLite fallback)
@@ -731,7 +517,8 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
     portal = storage.product_save(*PRODUCTS[0], "Ravi Kumar (Engineering)", actor)
     records = storage.product_save(*PRODUCTS[1], "Priya Menon (DPO)", actor)
     port = _port()
-    write_repo(d / "academy-portal", 3)
+    write_repo(d / "learner-app", 3)
+    write_api(d / "learner-api")
     db_path = write_database(d / "academy-reporting.db")
     secret = os.environ.get(pg_password_env) or None
     site = {"accept_journey": True}
@@ -745,9 +532,10 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
         for name, kind, target, settings, sealed, prod, owner, team, every in (
             (names[0], "website", address + "before/", site, None, portal, "Ravi Kumar", "Web team", ""),
             (names[1], "website", address + "after/", site, None, portal, "Ravi Kumar", "Web team", "weekly"),
-            (names[2], "repo", "demo:academy-portal", {}, None, portal, "Dev Singh", "Platform engineering", ""),
+            (names[2], "repo", "demo:learner-app", {}, None, portal, "Dev Singh", "Platform engineering", ""),
+            (names[3], "repo", "demo:learner-api", {}, None, portal, "Dev Singh", "Platform engineering", ""),
             (
-                names[3],
+                names[4],
                 "database",
                 f"sqlite:///{db_path.name}",
                 file | link,
@@ -758,7 +546,7 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
                 "",
             ),
             (
-                names[4],
+                names[5],
                 "database",
                 "postgresql://127.0.0.1:55432/academy",
                 server | {"user": "academy_reader"} | link,
@@ -784,7 +572,7 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
             loads.put_seeded(conn, sid, actor, "default")
             sources.append(sid)
         loads.put_host(conn, HOST_NOTE, actor, "default")
-    say("Products: Learner portal, Training records · 5 sources")
+    say("Products: Learner portal, Training records · 6 sources")
 
     if demo_data:
         load_demo_data("register", actor)
@@ -841,11 +629,11 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         say("The demo organisation already exists. Use --reset to start again.")
         return {"skipped": True}
     made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env)
-    site_before, site_after, repo_src, sqlite_src, pg_src = made["sources"]
+    site_before, site_after, repo_src, api_src, sqlite_src, _ = made["sources"]
     d, port, now, day, actor, db_path = data_dir(), _port(), time.time(), 86400, ACTOR, made["db_path"]
 
     # history: three real scans per demo source, back-dated, improving over time
-    repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}
+    repo_v = {v: write_repo(d / f"history-learner-app-v{v}", v) for v in (1, 2, 3)}
     shared = []  # the latest report of each kind is shared with viewers, read-only (a Compliance Manager's choice)
     for n, (v, ago) in enumerate(((1, 60), (2, 30), (3, 7))):
         last = _run(
@@ -860,7 +648,9 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     shared.append(last)
     for v in (1, 2, 3):
         shutil.rmtree(repo_v[v], ignore_errors=True)
-    say("Repository history: 3 scans (60, 30 and 7 days ago)")
+    for kind, ago in (("run", 30), ("rescan", 7)):
+        _run(storage, app_mod, storage.get_source(api_src), kind, when=now - ago * day, repo=str(d / "learner-api"))
+    say("Repository history: 3 scans of the learner app (60, 30 and 7 days ago), 2 of the Learner API")
     fixed = write_database(d / "academy-reporting-fixed.db", fixed=True)
     policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
     for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):

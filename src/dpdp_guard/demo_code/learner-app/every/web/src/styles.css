@@ -1,0 +1,37 @@
+:root {
+  --ink: #16243b;
+  --brand: #0f5c5c;
+  --line: #dce3ea;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+main {
+  max-width: 960px;
+  margin: 32px auto;
+  padding: 0 20px;
+}
+
+.cards {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.card {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+}

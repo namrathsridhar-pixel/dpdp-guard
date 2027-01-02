@@ -387,7 +387,8 @@ class _Older:
             return True
         ours = {f"sqlite:///{scenarios.db_file(s).name}" for s in scenarios.SCENARIOS}
         return row["target"] in ours or any(
-            row["name"] == name and re.fullmatch(target, row["target"] or "") for name, target in demo.SEEDED
+            row["name"] == name and re.fullmatch(target, row["target"] or "")
+            for name, target in [*demo.SEEDED, *demo.SEEDED_BEFORE]
         )
 
     def before(self, kind: str, item: str, now: dict) -> tuple[dict | None, str]:
@@ -537,8 +538,7 @@ def _delete_files(left: list[dict]) -> list[str]:
     targets = {s["target"] for s in left}
     names = [scenarios.db_file(s).name for s in scenarios.SCENARIOS] + ["academy-reporting.db"]
     unused = [base / n for n in names if f"sqlite:///{n}" not in targets]
-    if "demo:academy-portal" not in targets:
-        unused.append(base / "academy-portal")
+    unused += [base / n for n in ("learner-app", "learner-api", "academy-portal") if f"demo:{n}" not in targets]
     if not any(s.get("demo_db") and s.get("db_kind") == "postgresql" for s in settings):
         unused.append(demo_db.folder())
     out = []

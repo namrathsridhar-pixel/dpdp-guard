@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    ports: ["8000:8000"]
+    depends_on: [database]
+  jobs:
+    build: .
+    env_file: .env
+    command: ["python", "-m", "jobs.schedule"]
+    depends_on: [database]
+  database:
+    image: postgres:16
+    env_file: .env
+    volumes: ["learner-data:/var/lib/postgresql/data"]
+volumes:
+  learner-data:

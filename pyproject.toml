@@ -40,7 +40,7 @@ packages = ["dpdp_guard", "dpdp_guard.connectors", "dpdp_guard.scanners", "dpdp_
 "dpdp_guard._rulepack" = "rulepack"
 
 [tool.setuptools.package-data]
-dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "work.yaml", "records.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
+dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "work.yaml", "records.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html", "demo_code/**/*"]
 "dpdp_guard.connectors" = ["databases/*.yaml"]
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "sectors/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
@@ -53,7 +53,7 @@ addopts = "--strict-markers"
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["demo", "src/dpdp_guard/demo_site"]
+extend-exclude = ["demo", "src/dpdp_guard/demo_site", "src/dpdp_guard/demo_code"]
 
 [tool.ruff.lint]
 # pycodestyle, Pyflakes, import order, bugbear, pyupgrade and comprehensions: the set FastAPI and Pydantic use.

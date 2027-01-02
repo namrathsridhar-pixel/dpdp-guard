@@ -49,7 +49,7 @@ def seeded(tmp_path, monkeypatch):
 
 def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded):
     storage, c, res, lines = seeded
-    assert len(res["sources"]) == 5 and len(res["products"]) == 2
+    assert len(res["sources"]) == 6 and len(res["products"]) == 2
     assert {u["name"] for u in storage.list_users()} >= {
         "Asha Rao",
         "Priya Menon",
@@ -73,7 +73,8 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     names = {s["id"]: s["name"] for s in storage.list_sources()}
     history = {names[k]: sorted(v, key=lambda s: s["created_at"]) for k, v in by_source.items()}
     assert {n: len(v) for n, v in history.items()} == {
-        "Learner portal API": 3,
+        "Learner app": 3,
+        "Learner API": 2,
         "Academy database (reporting copy)": 3,
     }
     db = [s["score"] for s in history["Academy database (reporting copy)"]]
@@ -81,7 +82,7 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     # since 20 Dec 2026) and is never rated beyond "Limited assessment"; the remediation then raises the score.
     quick = storage.get_scan(history["Academy database (reporting copy)"][0]["id"])["report"]["assessment_snapshot"]
     assert quick["rating"] == "Limited assessment" and db[1] < db[2]
-    assert history["Learner portal API"][0]["score"] < history["Learner portal API"][-1]["score"]
+    assert history["Learner app"][0]["score"] < history["Learner app"][-1]["score"]
 
     pages = (
         [

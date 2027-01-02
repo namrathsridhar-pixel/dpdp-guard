@@ -468,9 +468,9 @@ def seeded(storage, **kw):
 
 def test_demo_clear_removes_what_the_seed_made_and_names_what_stays(store):
     seeded(store, demo_data=True)
-    assert len(store.list_sources()) == 5
+    assert len(store.list_sources()) == 6
     p = demo_data.plan()
-    assert len(p["sources"]) == 5
+    assert len(p["sources"]) == 6
     assert p["also"] == [
         "Organisation name: Vidya Online Academy",
         "People: Asha Rao, Dev Singh, Meera Iyer, Priya Menon, Ravi Kumar",
