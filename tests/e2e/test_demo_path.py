@@ -124,11 +124,13 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width):
         kids = priya.page.locator("input[name=people][value=children]")
         kids.set_checked(not kids.is_checked())
         priya.page.wait_for_function("n => +document.querySelector('#duties .pf-n b').innerText !== n", arg=before)
-        assert 0 < count() <= 59
+        assert 0 < count() <= 62
 
-        # 5: the register
-        register = priya.look("/records/register")
-        assert "Course updates" in register or "Enrol" in register
+        # 5: the register. The older entries of the demo became activities that wait for a look: one click shows them
+        assert "They count as before" in priya.look("/records/register")
+        priya.page.get_by_role("link", name="Look at them").click()
+        register = priya.look()
+        assert "Course updates" in register or "Enrol" in register, register
 
         # 6: what the scan is compared with, then the scan of the demo database
         src = next(s for s in storage.list_sources() if s["kind"] == "database" and s["enabled"])
