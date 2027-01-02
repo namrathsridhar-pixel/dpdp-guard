@@ -327,7 +327,7 @@ Not read: other repositories inside a repository (Git submodules) and large file
 other repositories were not read, and the checks that read code do not pass then.
 
 ### Several repositories, one product
-A web app often has no record of consent, because its API has it. Open the page of the system, then **Settings**, **Product**, and put
+A web app often has no record of consent, because its API has it. Open the page of the system, then **Product** near the end, and put
 both into the same product. Then the app looks in all of them before it says that something is missing.
 
 | What you see | What it means |
