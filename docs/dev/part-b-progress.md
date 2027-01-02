@@ -12,9 +12,9 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 b) Corrections d5 to d9 | Done |
 | B5 c) WEB-DPO-001 | Done |
 | B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Done |
-| B6 Five new checks | Missing |
-| B7 Linked repositories as one product | Missing |
-| B8 Sectors: proposed questions for the lawyer (last, the official PDFs come later) | Missing |
+| B6 Five new checks | Done (`joined.py`, `scanners/published.py`, DB-SEC-006, rule pack 1.19.0) |
+| B7 Linked repositories as one product | Done (`linked.py`, `scanners/calls.py`) |
+| B8 Sectors: proposed questions for the lawyer | Done: `sector-questions-for-the-lawyer.md`. Nothing of it is in the product. Several official texts must still be read |
 | End: merge `main`, demo data, guide, three widths, report | Missing |
 
 ## How it is built
@@ -82,7 +82,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: a system that was deleted | It counts as not said. An activity whose systems are all gone is asked again |
 | B5 a): three new duties | L4 (a purpose that no law forbids), G6 (directions of the Board), G7 (a secret request of the Government). 62 duties now. R4 names the vendors, P1 has the exception of s.11(2) |
 | B5 a): an open answer to a new question | It changes no result of a check. The duty says that it is open. A "nobody yet" is "Needs review" |
-| B5 a): the version of the rule pack | Still 1.18.0. The other session adds checks to the pack and raises it once for both |
+| B5 a): the version of the rule pack | 1.19.0, raised once for B5 and B6 |
+| B6: all new checks | They only ask ("Needs review"). The addresses of a notice are compared during the scan and are not kept |
+| B7: a call to a named server | Not kept. It says nothing for sure about our own systems, and its address could hold anything |
+| B7: who counts as the one that handles it | A repository that this code calls, when this code keeps no data itself. Or a person said so. Else it is a question |
 | B5 a): letters | Two new types under Requests and breaches: a letter of the Board (60 days for an appeal) and a request of the Government. The day that stands in the letter sets the clock |
 | B5 b), d7: "the parent tells us their identity and age" | An older answer with the old words counts as this one. It is "Needs review" and asks who issued the details. It is never "Failed" |
 | B5 b), d6 | The profile of B1 and B2 already had "2 crore or more" and the line about sellers on a marketplace. The rule pack says it now too |

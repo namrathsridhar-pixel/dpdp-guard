@@ -326,6 +326,19 @@ at GitHub or GitLab itself ends only when you take it away there; the page gives
 Not read: other repositories inside a repository (Git submodules) and large files kept elsewhere (Git LFS). The result says how many
 other repositories were not read, and the checks that read code do not pass then.
 
+### Several repositories, one product
+A web app often has no record of consent, because its API has it. Open the page of the system, then **Settings**, **Product**, and put
+both into the same product. Then the app looks in all of them before it says that something is missing.
+
+| What you see | What it means |
+|---|---|
+| **Handled in** another repository | This code calls that repository and keeps no data itself, or a person said that it looks after this code too |
+| **Asked once for the whole product** | Nobody has it. The issue stands once, at the repository that should have it |
+| A question: does it cover this code too? | It exists in the other repository, and nothing shows for sure that it is meant for this code |
+| **Not checked** | The other repository was not scanned yet. Scan it first |
+
+A problem at one place, such as an Aadhaar number in the code, always stays with its own repository.
+
 ## Databases
 
 On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.

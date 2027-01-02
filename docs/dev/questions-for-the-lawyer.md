@@ -1,7 +1,8 @@
 # Questions for the lawyer, from part B (the records)
 
 Where the law can be read in two ways, DPDP Guard takes the stricter reading or asks a person, until a lawyer has answered. The older
-questions stand in `docs/legal/questions-for-a-lawyer.md`. Nothing here is legal advice.
+questions stand in `docs/legal/questions-for-a-lawyer.md`, and those for insurance, telecom and government in
+`sector-questions-for-the-lawyer.md`. Nothing here is legal advice.
 
 | Question | Law | What the product does today |
 |---|---|---|
