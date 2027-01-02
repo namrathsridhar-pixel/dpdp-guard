@@ -13,9 +13,11 @@ SELECT n.nspname, c.relname,
                      AND has_table_privilege(r.oid, c.oid, 'SELECT')),
   count(*) FILTER (WHERE r.rolcanlogin AND r.rolsuper),
   EXISTS (SELECT 1 FROM aclexplode(c.relacl) a WHERE a.grantee = 0 AND a.privilege_type = 'SELECT')
+    AND EXISTS (SELECT 1 FROM aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) s
+                WHERE s.grantee = 0 AND s.privilege_type = 'USAGE')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN pg_roles r
 WHERE c.relkind IN ('r', 'p') AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
-GROUP BY n.nspname, c.relname, c.relacl"""
+GROUP BY n.nspname, n.nspacl, n.nspowner, c.relname, c.relacl"""
 _MY = {
     "all": "SELECT grantee FROM information_schema.user_privileges WHERE privilege_type = 'SELECT'",
     "schema": "SELECT grantee, table_schema FROM information_schema.schema_privileges WHERE privilege_type = 'SELECT'",

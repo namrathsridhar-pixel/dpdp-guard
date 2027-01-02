@@ -53,8 +53,22 @@ Start it. It answers only on the server itself:
 docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD dpdp-guard
 ```
 
+Inside, the app runs as an ordinary user and not as root. The browser that opens websites has walls of its own (a sandbox), and Docker
+does not allow them in its usual settings. To switch them on, save the settings that Playwright publishes for this:
+
+```bash
+curl -fsSLo seccomp_profile.json https://raw.githubusercontent.com/microsoft/playwright/v1.49.0/utils/docker/seccomp_profile.json
+```
+
+and add `--security-opt seccomp=seccomp_profile.json` to the command that starts the app. Without it the app works, and its log says "The
+browser runs without its own sandbox".
+
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
 readable.
+
+Behind such a proxy also set two things. `DPDP_PUBLIC_URL` is the address that people open, for example `https://guard.example.in`.
+`FORWARDED_ALLOW_IPS` is the address of the proxy, so that the app believes what the proxy says about https. Never write `*` there when
+the app can be reached without the proxy.
 
 ## Sign in with GitHub or GitLab
 
@@ -67,7 +81,7 @@ make one.
 | `DPDP_GITHUB_CLIENT_ID` | The Client ID of a GitHub App with "Contents: Read-only", with "Enable Device Flow" on and the webhook off |
 | `DPDP_GITHUB_APP_SLUG` | The name in the address of that app. It gives people the link to choose more repositories |
 | `DPDP_GITLAB_CLIENT_ID` | The Application ID of a GitLab application that is not "Confidential", with `read_api` and `read_repository` |
-| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin or Engineer can also allow one on the page |
+| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin can also allow one on the page |
 
 For a server of your own, write `name=number`, for example `DPDP_GITLAB_CLIENT_ID=git.example.in=abc123`. Several are separated by
 commas. DPDP Guard must reach these addresses with https: `github.com` and `api.github.com`, `gitlab.com`, or your own server.

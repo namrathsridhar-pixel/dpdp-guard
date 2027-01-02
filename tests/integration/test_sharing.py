@@ -93,8 +93,11 @@ def test_reports_are_not_shared_by_default_and_a_viewer_sees_none(app, website, 
     home = c.get("/systems").text
     assert "/scan/s1" not in home and "No system is shared with you yet" in home
     as_role(monkeypatch, app_mod, "compliance_manager")
+    assert "Share for reading" not in whole(c, "s1")  # nobody has the older role, so there is nobody to share it with
+    storage.sign_in("first", "first@x.in", "First", [])
+    storage.sign_in("meera", "meera@x.in", "Meera", ["viewer"])
     page = whole(c, "s1")
-    assert "Share with viewers" in page and "Shared with viewers. They can read it" not in page
+    assert "Share for reading" in page and "Shared for reading." not in page
 
 
 def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
@@ -105,9 +108,9 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     assert c.post("/scan/shared/share", data={"on": "1"}, follow_redirects=False).status_code == 303
     as_role(monkeypatch, app_mod, "viewer")
     page = c.get("/scan/shared")
-    assert page.status_code == 200 and "Shared with viewers. They can read it" in whole(c, "shared")
+    assert page.status_code == 200 and "Shared for reading." in whole(c, "shared")
     for control in (
-        "Stop sharing with viewers",
+        "Stop sharing",
         'action="/scan/shared/rescan"',
         'action="/scan/shared/decision"',
         'action="/scan/shared/resolution"',
@@ -151,7 +154,7 @@ def test_stop_sharing_hides_the_report_again(app, website, monkeypatch):
     done(storage, "s1", website())
     as_role(monkeypatch, app_mod, "admin")
     c.post("/scan/s1/share", data={"on": "1"})
-    assert "Stop sharing with viewers" in whole(c, "s1")
+    assert "Stop sharing" in whole(c, "s1")
     c.post("/scan/s1/share", data={"on": ""})
     assert not storage.get_scan("s1")["shared_viewers"]
     assert [a["action"] for a in storage.audit_log() if a["action"].startswith("scan.")][-2:] in (

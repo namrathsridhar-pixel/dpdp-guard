@@ -298,7 +298,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(b)
   summary: Access control over computer resources
-  check: code
+  check: code+database
   effective: '2027-05-13'
   quote: appropriate measures to control access to the computer resources used by such Data Fiduciary or such a Data Processor, wherever applicable
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(b)

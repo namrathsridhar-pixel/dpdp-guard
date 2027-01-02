@@ -1,101 +1,56 @@
 {% extends "_base.html" %}
-{% block title %}Users and access · DPDP Guard{% endblock %}
-{% macro roles(selected) %}
-<fieldset class="roles">
-  <legend>Organisation roles</legend>
-  {% for key, label in role_names.items() if key != 'contributor' or 'contributor' in selected %}
-  <label><input type="checkbox" name="role__{{ key }}" {% if key in selected %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}
-</fieldset>
-{% endmacro %}
+{% block title %}People · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>People</span></div>{% endblock %}
+{% block head %}<style>
+.rl{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 10px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer}.rl:first-of-type{border-top:0}.rl input{margin-top:4px}.rl small{grid-column:2;color:var(--muted)}
+fieldset.pf{border:0;padding:0;margin:0 0 14px;min-width:0}fieldset.pf legend{font-weight:650;padding:0}dialog .sys{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 12px}dialog .sys label{display:flex;gap:9px;padding:7px 0;align-items:baseline}@media (min-width:900px){.table td.p-name{min-width:225px}.table td.p-seen{min-width:96px;overflow-wrap:normal}}dialog hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+</style>{% endblock %}
+{% macro roles(selected) %}<fieldset class="pf"><legend>What may this person do?</legend>
+{% for key in offered %}<label class="rl"><input type="checkbox" name="role__{{ key }}"{{ ' checked' if key in selected }}><b>{{ role_names[key] }}</b><small>{{ about[key] }}</small></label>{% endfor %}
+{% for key in older if key in selected %}<label class="rl"><input type="checkbox" name="role__{{ key }}" checked><b>{{ role_names[key] }}</b><small>{{ about[key] }} It is not given to anybody new.</small></label>{% endfor %}</fieldset>{% endmacro %}
+{% macro last_day(id, value='') %}<div class="field"><label for="{{ id }}">Last day, for a consultant (optional)</label><input class="input" type="date" id="{{ id }}" name="ends_on" value="{{ value or '' }}" min="{{ today }}"></div>{% endmacro %}
 {% macro close() %}<button class="btn" type="button" data-close>Cancel</button>{% endmacro %}
 {% block content %}
-<div class="card-h">
-  <h1>Users and access</h1>
-  <button class="btn btn-primary" data-open="invite">Invite member</button>
-</div>
+<div class="card-h"><div><h1>People</h1><p class="muted">Three roles: an Admin sets it up, a privacy officer decides, a team member repairs. Whoever repaired an issue never accepts it.</p></div><button class="btn btn-primary" data-open="invite">Invite a person</button></div>
 {% if error %}<p class="callout bad" role="alert">{{ error }}</p>{% endif %}
-{% if single_user %}<p class="callout warn">Shared login is active. Invitations and role changes take effect after single sign-on is enabled.</p>{% endif %}
+{% if single_user %}<p class="callout warn">People come in with their own account only after the company sign-in is switched on. Until then everybody shares one access.</p>{% endif %}
 <section class="card section">
-  <div class="card-h">
-    <h2>Members <span class="muted small">({{ users|length }})</span></h2>
-    {% if users %}<input class="input search-users" type="search" aria-label="Search members" placeholder="Search by name or email">{% endif %}
-  </div>
-  <div class="table-wrap"><table class="table compact"><thead>
-  <tr><th>Member</th><th>Roles</th><th>Status</th><th>Last seen</th><th><span class="sr">Actions</span></th></tr>
-  </thead><tbody>
-  {% for u in users %}
-  <tr data-member>
-    <td class="wrap"><b>{{ u.name }}</b> {% if u.id == user.id %}<span class="muted small" title="You cannot change your own roles">(You)</span>{% endif %}
-      <div class="muted small">{{ u.email or '' }}</div></td>
-    <td>{% for r in u.roles %}<span class="role-chip">{{ role_names[r] }}</span>{% else %}No roles{% endfor %}</td>
-    <td>{% if u.status == 'active' %}<span class="badge st-PASS">Active</span>{% else %}<span class="badge st-FAIL">Suspended</span>{% endif %}</td>
-    <td class="small muted">{{ u.seen }}</td>
-    <td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Manage {{ u.name }}">Manage</button>{% endif %}</td>
-  </tr>
-  {% else %}<tr><td colspan="5">The first person to sign in becomes Admin.</td></tr>{% endfor %}
-  </tbody></table></div>
-  <p class="muted section" id="no-match" role="status" hidden>No matching members.</p>
-</section>
+<div class="card-h"><h2>{{ users|length }} {{ 'person' if users|length == 1 else 'people' }}</h2>{% if users|length > 5 %}<input class="input search-users" type="search" aria-label="Search by name or e-mail" placeholder="Search by name or e-mail">{% endif %}</div>
+<div class="table-wrap"><table class="table compact"><thead><tr><th>Name</th><th>Role</th><th>Systems</th><th>Access</th><th>Last seen</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+{% for u in users %}{% set mine = shared.get(u.id) or {} %}<tr data-member><td class="wrap p-name"><b>{{ u.name }}</b>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}<div class="muted small">{{ u.email or '' }}</div></td>
+<td>{% for r in u.roles %}<span class="role-chip">{{ role_names[r] }}</span>{% else %}No role{% endfor %}</td>
+<td class="small">{% if u.roles|select('in', ['admin', 'compliance_manager', 'engineering_manager'])|list %}All{% elif mine %}{% for s in systems if s.id in mine %}{{ s.name }}{{ ', ' if not loop.last }}{% endfor %}{% elif 'team_member' in u.roles %}<b>None yet</b>{% else %}None{% endif %}</td>
+<td>{% if u.status == 'active' %}<span class="badge st-PASS">Active</span>{% if u.ends_on %}<div class="small muted">until {{ u.ends_on|date }}</div>{% endif %}{% elif u.status == 'ended' %}<span class="badge st-FAIL">Ended</span><div class="small muted">{{ u.ends_on|date }}</div>{% else %}<span class="badge st-FAIL">Suspended</span>{% endif %}</td>
+<td class="small muted p-seen">{{ u.seen }}</td><td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Change {{ u.name }}">Change</button>{% else %}<span class="small muted">You cannot change your own roles</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">Nobody has signed in yet.</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted section" id="no-match" role="status" hidden>Nobody has this name or e-mail.</p></section>
+{% if invitations %}<section class="card section"><h2>Invited, not here yet</h2>
+<div class="table-wrap" style="margin-top:8px"><table class="table compact"><thead><tr><th>E-mail</th><th>Role</th><th>Invited by</th><th>Valid until</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+{% for i in invitations %}<tr><td class="wrap">{{ i.email }}</td><td class="small">{% for r in i.roles %}{{ role_names[r] }}{{ ', ' if not loop.last }}{% endfor %}{% if i.ends_on %}<div class="muted">last day {{ i.ends_on|date }}</div>{% endif %}</td><td class="small">{{ i.invited_by }}</td><td class="small nowrap">{{ i.until }}{% if i.expired %} <span class="badge st-FAIL">Too late</span>{% endif %}</td>
+<td class="nowrap"><form method="post" action="/admin/invitations/{{ i.id }}/resend" style="display:inline"><button class="btn-link">14 more days</button></form> · <form method="post" action="/admin/invitations/{{ i.id }}/revoke" style="display:inline"><button class="btn-link">Take back</button></form></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 
-<dialog id="invite" aria-labelledby="invite-title">
-  <h2 id="invite-title">Invite member</h2>
-  <form method="post" action="/admin/users/invite">
-    <div class="field"><label for="email">Work email</label>
-    <input class="input" id="email" name="email" type="email" required autofocus placeholder="name@company.in"></div>
-    {{ roles(['viewer']) }}
-    <p class="small muted">No email is sent. Share this site's link and ask them to sign in within 14 days.</p>
-    <div class="actions">{{ close() }}<button type="submit" class="btn btn-primary">Create invitation</button></div>
-  </form>
-</dialog>
-{% for u in users if u.id != user.id %}
-<dialog id="member-{{ u.id }}" aria-labelledby="name-{{ u.id }}">
-  <h2 class="wrap" id="name-{{ u.id }}">{{ u.name }}</h2>
-  <p class="muted wrap">{{ u.email or '' }}</p>
-  <form method="post" action="/admin/users/{{ u.id }}/roles">
-    {{ roles(u.roles) }}
-    <div class="actions">{{ close() }}<button class="btn btn-primary">Save roles</button></div>
-  </form>
-  <form method="post" class="member-status" action="/admin/users/{{ u.id }}/status">
-    {% if u.status == 'active' %}<button class="btn-link" name="status" value="suspended" data-confirm="Suspend access for {{ u.name }}?">Suspend access</button>
-    {% else %}<button class="btn-link" name="status" value="active">Reactivate</button>{% endif %}
-    <button class="btn-link danger" name="status" value="removed" data-confirm="Remove {{ u.name }} from this organisation?">Remove member</button>
-  </form>
-</dialog>
-{% endfor %}
-{% if invitations %}<h2 style="margin-top:22px">Pending invitations</h2>
-<div class="table-wrap" style="margin-top:8px"><table class="table compact"><thead><tr><th>E-mail</th><th>Roles</th><th>Invited by</th><th>Expires</th><th></th></tr></thead><tbody>
-{% for i in invitations %}<tr><td>{{ i.email }}</td><td class="small">{% for r in i.roles %}{{ role_names[r] }}{{ ', ' if not loop.last }}{% endfor %}</td><td class="small">{{ i.invited_by }}</td>
-<td class="small nowrap">{{ i.until }}{% if i.expired %} <span class="badge st-FAIL">Expired</span>{% endif %}</td>
-<td class="nowrap"><form method="post" action="/admin/invitations/{{ i.id }}/resend" style="display:inline"><button class="btn-link">Renew</button></form> ·
-<form method="post" action="/admin/invitations/{{ i.id }}/revoke" style="display:inline"><button class="btn-link">Revoke</button></form></td></tr>{% endfor %}
-</tbody></table></div>{% endif %}
-
-<details class="section disclosure"><summary>Role permissions</summary>
-  <p><b>Admin</b> manages access, sources, credentials and audit history.</p>
-  <p><b>Compliance Manager</b> reviews evidence, exceptions and applicability.</p>
-  <p><b>Engineer</b> registers targets, runs scans and resolves technical findings. Existing <b>Contributor</b> access keeps working for the sources already assigned.</p>
-  <p><b>Contributor</b> runs approved scans and submits evidence.</p>
-  <p><b>Viewer</b> has read-only access. Other roles can run scans within their scope.</p>
-</details>
+<dialog id="invite" aria-labelledby="invite-title"><h2 id="invite-title">Invite a person</h2><form method="post" action="/admin/users/invite">
+<div class="field"><label for="email">Work e-mail</label><input class="input" id="email" name="email" type="email" required autofocus placeholder="name@company.in"></div>
+{{ roles(['team_member']) }}{{ last_day('invite-end') }}
+<p class="small muted">We send no e-mail. Send the address of this app yourself. The person has 14 days to sign in. Then share the systems with them here.</p>
+<div class="actions">{{ close() }}<button type="submit" class="btn btn-primary">Invite</button></div></form></dialog>
+{% for u in users if u.id != user.id %}{% set mine = shared.get(u.id) or {} %}<dialog id="member-{{ u.id }}" aria-labelledby="name-{{ u.id }}"><h2 class="wrap" id="name-{{ u.id }}">{{ u.name }}</h2><p class="muted wrap">{{ u.email or '' }}</p>
+<form method="post" action="/admin/users/{{ u.id }}/roles">{{ roles(u.roles) }}<div class="actions"><button class="btn btn-primary">Save the role</button></div></form><hr>
+<form method="post" action="/admin/users/{{ u.id }}/systems">{% if 'team_member' in u.roles or mine %}<fieldset class="pf"><legend>Systems shared with {{ u.name }}</legend><p class="small muted" style="margin:3px 0 8px">A team member sees these systems, and the issues that somebody gives to them.</p>{% if systems %}<div class="sys">{% for s in systems %}<label><input type="checkbox" name="system" value="{{ s.id }}"{{ ' checked' if s.id in mine }}>{{ s.name }}</label>{% endfor %}</div>{% else %}<p>There is no system yet. <a href="/systems/new">Connect one</a></p>{% endif %}</fieldset>{% endif %}
+{{ last_day('end-' ~ u.id, u.ends_on) }}<div class="actions"><button class="btn btn-primary">{{ 'Save systems and last day' if 'team_member' in u.roles or mine else 'Save the last day' }}</button></div></form><hr>
+<form method="post" class="member-status" action="/admin/users/{{ u.id }}/status">{% if u.status == 'active' %}<button class="btn-link" name="status" value="suspended" data-confirm="Suspend the access of {{ u.name }}?">Suspend access</button>{% elif u.status == 'suspended' %}<button class="btn-link" name="status" value="active">Let in again</button>{% endif %}<button class="btn-link danger" name="status" value="removed" data-confirm="Remove {{ u.name }} from this organisation?">Remove from the organisation</button></form>
+<div class="actions">{{ close() }}</div></dialog>{% endfor %}
 {% endblock %}
-{% block scripts %}
-<script>
-for (const opener of document.querySelectorAll('[data-open]')) {
-  opener.onclick = () => document.getElementById(opener.dataset.open).showModal();
-}
+{% block scripts %}<script>
+for (const opener of document.querySelectorAll('[data-open]')) opener.onclick = () => document.getElementById(opener.dataset.open).showModal();
 for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('[data-close]').onclick = () => dialog.close();
-  dialog.onclose = () => dialog.querySelector('form').reset();
+  dialog.querySelectorAll('[data-close]').forEach(x => x.onclick = () => dialog.close());
+  dialog.onclose = () => dialog.querySelectorAll('form').forEach(f => f.reset());
 }
-for (const button of document.querySelectorAll('[data-confirm]')) {
-  button.onclick = () => confirm(button.dataset.confirm);
-}
+for (const button of document.querySelectorAll('[data-confirm]')) button.onclick = () => confirm(button.dataset.confirm);
 document.querySelector('.search-users')?.addEventListener('input', event => {
-  const query = event.target.value.trim().toLowerCase();
-  const members = [...document.querySelectorAll('[data-member]')];
+  const query = event.target.value.trim().toLowerCase(), members = [...document.querySelectorAll('[data-member]')];
   for (const row of members) row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
   document.getElementById('no-match').hidden = members.some(row => !row.hidden);
 });
-</script>
-{% endblock %}
+</script>{% endblock %}

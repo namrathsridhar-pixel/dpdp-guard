@@ -35,6 +35,9 @@ def test_ac03_all_executing_roles_run_rescan_retry(env, org):
         u = member(st, f"u{i}", [role]) if role != "admin" else org["admin"]
         c = as_user(env, u["id"])
         for sid in (org["site"], org["repo"], org["db"]):
+            if role == "contributor":  # "granted" in specs/04-rbac.md: nothing runs before somebody shared the system
+                assert c.post(f"/sources/{sid}/run", follow_redirects=False).status_code == 403
+                st.grant_on_source(u["id"], role, sid, org["admin"])
             r = c.post(f"/sources/{sid}/run", follow_redirects=False)
             assert r.status_code == 303, (role, sid, r.text)
             scan_id = r.headers["location"].rsplit("/", 1)[1]
@@ -138,6 +141,7 @@ def test_ac13_source_scope_does_not_leak(env, org):
 def test_ac14_queued_job_rechecks_authority(env, org, monkeypatch):
     st, app_mod = org["storage"], org["app"]
     u = member(st, "cora", ["contributor"])
+    st.grant_on_source(u["id"], "contributor", org["site"], org["admin"])
     as_user(env, u["id"]).post(f"/sources/{org['site']}/run")
     fn, args = org["queued"][-1]
     st.set_user_status(u["id"], "suspended", org["admin"])

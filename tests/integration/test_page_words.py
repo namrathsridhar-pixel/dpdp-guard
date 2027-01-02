@@ -57,9 +57,11 @@ def shown() -> list[tuple[str, str]]:
 
 
 def test_it_is_a_vendor_in_titles_questions_and_results(env):
-    from dpdp_guard import policy, register
+    from dpdp_guard import joined, policy, register
 
-    checks = [t for c in (*policy.CHECKS.values(), *register.CHECKS.values()) for t in _texts(c)]
+    checks = [
+        t for c in (*policy.CHECKS.values(), *register.CHECKS.values(), *joined.CHECKS.values()) for t in _texts(c)
+    ]
     asked = [t for s in policy.STEPS for t in _texts({k: v for k, v in s.items() if k != "key"}) if " " in t]
     copy = [t for f, t in shown() if f == "ui_copy.json"]
     named = [t for t in (*checks, *asked, *copy) if re.search(r"\bprocessors?\b", t, re.I)]

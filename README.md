@@ -58,7 +58,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
   from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
 - **Accuracy you can check:** 843 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
   163 of 172 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
-  1 January 2027 with rule pack 1.18.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
+  2 January 2027 with rule pack 1.19.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 
@@ -108,7 +108,11 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_PASSWORD` | unset | One shared password (HTTP Basic) for a small deployment |
 | `DPDP_OIDC_ISSUER`, `DPDP_OIDC_CLIENT_ID`, `DPDP_OIDC_CLIENT_SECRET` | unset | Single sign-on (OIDC). Turns local sign-in off |
 | `DPDP_OIDC_NAME` | `your organisation's SSO` | Label on the sign-in button |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
+| `DPDP_OIDC_ROLES_CLAIM` | by service | Where the service writes roles: `roles` for Microsoft, none for Google, else `realm_access.roles` |
+| `DPDP_OIDC_DOMAIN` | unset | Google only, and needed there: the domain of your organisation. Several with commas |
+| `DPDP_SCAN_MEMORY_MB`, `DPDP_SCAN_DISK_MB` | `4000`, `2000` | The most one scan may use. A scan that needs more is ended, and says so |
+| `DPDP_SCAN_PROCESS` | `1` | Each scan runs in a process of its own. `0` runs it inside the app |
+| `DPDP_PUBLIC_URL` | unset | The https address that people open. Needed behind a proxy |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
 | `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |

@@ -9,6 +9,41 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Security
+- **Each scan runs in a process of its own.** **Stop** now ends every scan, also one of a website or of code, and one that still waits. A scan
+  that needs too much memory or disk is ended, and says why. Its folder is always deleted.
+- **The browser that scans websites cannot be led inside a network.** Every connection is checked and goes to exactly the checked address.
+  Before, a redirect in a frame, a WebSocket, a call between browsers and a changing name server could reach an address inside.
+- Git, Gitleaks, the readers and the browser do not get the passwords and keys of the app any more. In Docker the app does not run as root.
+- **Sign-in with Microsoft and Google only for the own organisation.** The server does not start with a setting that lets everybody in. The
+  first Admin needs the setup code from the log of the server.
+
+- **The audit log is numbered and sealed.** A line that somebody changed, removed or added in the database shows on the page Audit log, with its
+  number. Each evidence pack names the last line. A change and its line in the log are one save now.
+- A save that broke off in the middle left its first half for the next save. It is taken back at once now.
+
+### Added
+- **Several repositories, one product.** Put the repositories of one product together on the page of a system. A record of consent, a way to
+  complain or the deletion of old data is then asked once for the product. What another repository has counts only when this code calls it
+  and keeps no data of its own, or when a person says so. Else it is a question. A repository that nobody scanned is "Not checked", never
+  "Not found". A problem at one place always stays with its own repository.
+- **A scan and your records side by side** (rule pack 1.19.0, 78 checks). Each of these only asks, it never says "wrong": the notice names
+  another time to answer a complaint than your records; the notice names another e-mail address; a service gets personal data, and your
+  list of vendors does not fit; every account of the database may read a table with personal data. The addresses are compared while the
+  scan runs and are not kept. A vendor without a valid contract now also shows in which system a scan saw it.
+- **Internal websites can be scanned** when an Admin allows the exact address, with a reason and a last day, under Allowed servers. Only in My
+  organisation, never in a quick check. Each use is in the audit log.
+
+### Changed
+- **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
+  that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer
+  stay for the people who have them and are given to nobody new. Nobody gets more rights by this update.
+- **One right ends with this update:** an older Contributor could start a scan of any saved system whose address they knew, although they
+  could not open it. Now a Contributor scans only the systems that an Admin shared with them, as the specification always said. Share the
+  systems on the page of each system.
+- **Who is the same person** is decided by the ID and no longer by the name. Who approves alone sees "Not checked by a second person".
+- A person can get a last day on the page People. After it the access ends at the next click.
+
 ### Removed
 - The guided view (`DPDP_VIEW`) and the pages Journey, What's new, Scan, Fix and Ask. The five steps and the list of issues took their
   place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.
@@ -54,6 +89,9 @@ so the dates below are the dates the work landed, not release dates.
   in Course app and is not in this activity". A person can say that it is not part of it, with name and date.
 - **The history of an entry shows the old and the new value**, and a service that a scan saw can be marked "Not a vendor of ours", with a
   reason. It comes back when a scan sees it in another system.
+- **The whole demo can be shown, from the first page to the evidence pack.** In the made-up database one press repairs an issue, so that the
+  next scan finds it fixed and a second person accepts it. The button reaches the app's own demo data only. **Prove** now offers the
+  evidence pack of each system. A browser test walks the 12 steps on a computer and on a phone.
 - **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
   table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
   of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.

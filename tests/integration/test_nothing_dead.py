@@ -42,7 +42,7 @@ def test_no_link_goes_to_an_address_that_does_not_exist():
     known = [re.compile(re.sub(r"\bx\b", "[^/]+", re.escape(p).replace("\\{", "{")) + "$") for p in paths]
     for t in SRC.glob("templates/*.html"):
         for link in re.findall(r'(?:href|action)="(/[a-z][^"{?#]*)"', t.read_text(encoding="utf-8")):
-            if link not in ("/login/sso", "/login/local", "/logout"):  # these exist only with a sign-in
+            if link not in ("/login/sso", "/login/local", "/login/code", "/logout"):  # these exist only with a sign-in
                 assert any(k.match(link) for k in known), f"{t.name}: {link}"
 
 

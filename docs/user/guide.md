@@ -75,7 +75,7 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and policies, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+  data register and policies, and counted in DPDP readiness. Only an Admin can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
@@ -308,7 +308,7 @@ On **Scans**, choose **Code repository**. There are two ways:
 
 - **Paste a link** to a public repository at GitHub or GitLab.
 - **Connect an account** once. Then you see its repositories, tick up to 20, choose the branch of each, and scan them. An Admin
-  connects the account; an Engineer can use it.
+  connects the account; a privacy officer can use it.
 
 To connect, choose GitHub or GitLab. For a server of your own company, open **On your own server?** and type its name.
 
@@ -326,6 +326,19 @@ at GitHub or GitLab itself ends only when you take it away there; the page gives
 Not read: other repositories inside a repository (Git submodules) and large files kept elsewhere (Git LFS). The result says how many
 other repositories were not read, and the checks that read code do not pass then.
 
+### Several repositories, one product
+A web app often has no record of consent, because its API has it. Open the page of the system, then **Product** near the end, and put
+both into the same product. Then the app looks in all of them before it says that something is missing.
+
+| What you see | What it means |
+|---|---|
+| **Handled in** another repository | This code calls that repository and keeps no data itself, or a person said that it looks after this code too |
+| **Asked once for the whole product** | Nobody has it. The issue stands once, at the repository that should have it |
+| A question: does it cover this code too? | It exists in the other repository, and nothing shows for sure that it is meant for this code |
+| **Not checked** | The other repository was not scanned yet. Scan it first |
+
+A problem at one place, such as an Aadhaar number in the code, always stays with its own repository.
+
 ## Databases
 
 On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.
@@ -342,7 +355,7 @@ Every table is ticked at first. A table you leave out is not read, and the resul
 scanned and named as new, unless you switch that off.
 
 Use a **read-only** user, ideally on a replica. The page has the commands for PostgreSQL,
-MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer allows the server first, with one press on the same page or under **Database hosts**. On a saved database source, **Consent links** say which
+MySQL, SQL Server, Oracle and MongoDB. An Admin allows the server first, with one press on the same page or under **Allowed servers**. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 
@@ -438,19 +451,33 @@ with the `secret-key` file that seals saved passwords.
 full access and no sign-in screen. Anyone who can reach the server can use it, so keep it on a trusted computer. The
 Audit log says so too.
 
-**Single sign-on (OIDC)** through Keycloak, Entra ID, Okta or Google:
+**The sign-in of your company**, with Microsoft, Google, Keycloak or Okta. One service for one installation.
 
 | Setting | Example |
 |---|---|
-| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
+| `DPDP_OIDC_ISSUER` for Microsoft | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0`. Never `common`: everybody could sign in |
+| `DPDP_OIDC_ISSUER` for Google | `https://accounts.google.com`, with `DPDP_OIDC_DOMAIN` = `example.in` |
+| `DPDP_OIDC_ISSUER` for another service | `https://sso.example.in/realms/dpdp` |
+| `DPDP_PUBLIC_URL` | `https://guard.example.in`, the address people open. Needed behind a proxy |
 | `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
 | `DPDP_SESSION_SECRET` | 32 or more random characters |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
+| `DPDP_OIDC_ROLES_CLAIM` | Where the service writes roles. Microsoft: `roles`. Google: none. Others: `realm_access.roles` |
 
-The provider confirms who someone is; DPDP Guard decides what they may do. The first person to sign in becomes
-**Admin**, who invites others under **Users and access** and gives them roles: **Admin**, **Compliance Manager**,
-**Engineer** or **Viewer**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
+At Microsoft or Google, register DPDP Guard as a web application and enter this address for the answer:
+`https://guard.example.in/auth/callback`. At Microsoft choose "Accounts in this organizational directory only".
+
+The service confirms who someone is; DPDP Guard decides what they may do. The first person who signs in becomes
+**Admin** and must enter the **setup code** that the server wrote into its log when it started. The Admin invites others
+under **People** and gives each a role: **Admin**, **Privacy officer** or **Team member**. A person is known by the ID
+of the service, never by the e-mail address. An invitation is found only with an address that the service confirms: the
+sign-in name at Microsoft, a verified address at Google. Somebody from another organisation is refused. Roles of the
+service count at the first sign-in; after that they are changed under **People**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
 `DPDP_PASSWORD` sets one shared password. Every setting is listed in the README.
+
+**Internal websites.** A scan reads public websites. For a website inside your network an Admin opens **Systems**, **Allowed
+servers**, **Internal websites** and enters one address with its port, a reason and a last day. Then it can be saved as a
+system and scanned. The quick check never reads it. Other internal addresses that its pages ask for stay closed, and the
+addresses where a cloud hands out keys can never be allowed.
 
 ## Accuracy and performance
 

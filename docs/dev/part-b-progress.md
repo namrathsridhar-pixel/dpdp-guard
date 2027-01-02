@@ -12,10 +12,11 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 b) Corrections d5 to d9 | Done |
 | B5 c) WEB-DPO-001 | Done |
 | B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Done |
-| B6 Five new checks | Missing |
-| B7 Linked repositories as one product | Missing |
-| B8 Sectors: proposed questions for the lawyer (last, the official PDFs come later) | Missing |
-| End: merge `main`, demo data, guide, three widths, report | Missing |
+| B6 Five new checks | Done (`joined.py`, `scanners/published.py`, DB-SEC-006, rule pack 1.19.0) |
+| B7 Linked repositories as one product | Done (`linked.py`, `scanners/calls.py`) |
+| B8 Sectors: proposed questions for the lawyer | Done: `sector-questions-for-the-lawyer.md`. Nothing of it is in the product. Several official texts must still be read |
+| End: merge `main` | Done, with part C |
+| End: demo company, guide for the demo, three widths | Missing, on a branch of its own |
 
 ## How it is built
 - `activities.py`, `vendors.py`, `notices.py`: one module for each record, with its own tables. `records.py`: the history.
@@ -82,7 +83,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: a system that was deleted | It counts as not said. An activity whose systems are all gone is asked again |
 | B5 a): three new duties | L4 (a purpose that no law forbids), G6 (directions of the Board), G7 (a secret request of the Government). 62 duties now. R4 names the vendors, P1 has the exception of s.11(2) |
 | B5 a): an open answer to a new question | It changes no result of a check. The duty says that it is open. A "nobody yet" is "Needs review" |
-| B5 a): the version of the rule pack | Still 1.18.0. The other session adds checks to the pack and raises it once for both |
+| B5 a): the version of the rule pack | 1.19.0, raised once for B5 and B6 |
+| B6: all new checks | They only ask ("Needs review"). The addresses of a notice are compared during the scan and are not kept |
+| B7: a call to a named server | Not kept. It says nothing for sure about our own systems, and its address could hold anything |
+| B7: who counts as the one that handles it | A repository that this code calls, when this code keeps no data itself. Or a person said so. Else it is a question |
 | B5 a): letters | Two new types under Requests and breaches: a letter of the Board (60 days for an appeal) and a request of the Government. The day that stands in the letter sets the clock |
 | B5 b), d7: "the parent tells us their identity and age" | An older answer with the old words counts as this one. It is "Needs review" and asks who issued the details. It is never "Failed" |
 | B5 b), d6 | The profile of B1 and B2 already had "2 crore or more" and the line about sellers on a marketplace. The rule pack says it now too |
@@ -104,21 +108,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: who decided on a legal hold | A role or a name. A phone number or an e-mail address is refused, also in the Excel file |
 | B4: a hold in the Excel file that is not understood | It is not read, and the page says how to write it. Nothing is guessed |
 
-## For the session that builds part C
-- **Reading a link:** after the join, `notices.read_link` must use the gate as `scan_website` does:
-  `with website._gate(col.demo) as col.gate, sync_playwright() as p: browser = website._launch(p, col.gate)`.
-  `notices._leads_to` opens the address once by itself to look for redirects. This must go through the gate too, or go away when the
-  gate refuses redirects into a network. The tests `test_7_...` in `test_records_second_look.py` must stay green.
-- **Later, when part C is in `main` (said by the owner):** remove `notices._leads_to`, because it looks the name up a second time, and a
-  name that changes its answer could still lead inside. The guard of part C checks every connection and each redirect. Take the reason
-  from `col.gate.refused`. Use `website._gate` and `website._launch(p, col.gate)`. Part C adds 4 steps to `migrations.STEPS`; the steps of
-  part B go behind them.
-- **Migrations:** part B added three steps at the end of `STEPS`: "Activities, vendors and notices", "Services that are no vendors" and "Policies with facts".
-  Whoever joins `main` second moves the own steps behind.
-- **Roles:** two empty lists say "Your privacy officer ...", which is the new name. No other role is named, and the code asks only for
-  permissions. Part B starts no new program.
-- `_menu.html` is yours. It still says "Data register" and "Policies and vendors". The pages are now `/records/register`,
-  `/records/vendors`, `/records/notices`, `/records/policies`. Each list shows these four as tabs.
+## Joined with part C
+- A link to a notice is opened through the guard of the browser (`website._gate`), which looks at every connection and each redirect.
+  `notices._leads_to` is gone. The steps of part C stand behind those of part B in `migrations.STEPS`.
+- The menu shows the four lists: Data register, Vendors, Notices, Policies.
 
 ## Good to know
 - The commit of B1 (d83ea25) made the table `notices` with other columns. A database that was opened with exactly that commit does not

@@ -108,7 +108,7 @@ def _records(i: dict) -> dict:
     words = {**words, **(words.get("maybe") or {})} if i.get("say") else words  # recorded, but not for this system
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
     link = topics.place_of(i["lead"], i["title"])[1]
-    if i["lead"] in ("POL-005", "REG-003"):
+    if i["lead"] in ("POL-005", "REG-003", "REG-006"):
         link = "/records/vendors"
     link = i.get("link") or link
     return {
@@ -138,6 +138,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     detail, row = _seen(i)
     if i["kind"] == "records":
         detail = _records(i)
+    elif detail and i.get("linked"):  # another system of the product has it, or may have it: no question of its own
+        detail |= {"title": i["title"], "result": i["result"], "ask": None}
     elif detail and i["result"] == "fix":  # also when a person confirmed what the scan was not sure about
         detail |= {"result": "fix", "ask": None}
     org = deps.org_of(u)
@@ -154,6 +156,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     return deps.page(
         request,
         "issue.html",
+        here=i["source_id"],
+        open_system=not i["source_id"] or auth.can_source(u, "source.view", i["source_id"]),
         i=i,
         d=detail,
         r=(row or {}).get("report"),
@@ -172,6 +176,7 @@ def issue_page(request: Request, no: str, said: str = ""):
         may={
             "assign": auth.can(u, "work.assign"),
             "repaired": fixer and i["open"] and i["state"] in ("found", "assigned", "unchecked"),
+            "demo": bool(fixer) and i["state"] in ("found", "assigned", "unchecked") and _demo(i, src),
             "scan": bool(src) and i["open"] and auth.can_source(u, app._scan_perm(src["kind"]), src["id"]),
             "accept": i["state"] == "checked"
             and auth.can(u, "risk.accept")
@@ -283,6 +288,10 @@ def act(
             if i["owner_id"] != issues.member_id(u):
                 deps.need(request, "work.assign")
             issues.repaired(i, u)
+        elif what == "demo-repair":
+            if i["owner_id"] != issues.member_id(u):
+                deps.need(request, "work.assign")
+            _repair_demo(i, u)
         elif what == "accept":
             deps.need(request, "risk.accept")
             issues.accept(i, u)
@@ -306,6 +315,25 @@ def act(
         raise HTTPException(409, str(e)) from None
     storage.audit(u["name"], f"issue.{what}", i["id"], i["title"][:120])
     return RedirectResponse(f"/issues/{quote(no)}?said={answer if what == 'whose' else what}", status_code=303)
+
+
+def _demo(i: dict, src: dict | None) -> bool:
+    """Only the app's own made-up database can be repaired with a press, and only while demo databases are offered."""
+    from . import app, demo_repair
+
+    return app._demo_databases_on() and i["open"] and demo_repair.can(src, i["place"])
+
+
+def _repair_demo(i: dict, u: dict) -> None:
+    from . import demo_repair
+
+    src = storage.get_source(i["source_id"], deps.org_of(u)) if i["source_id"] else None
+    if not src or not _demo(i, src):
+        raise HTTPException(404)
+    try:
+        demo_repair.repair(src, i["place"])
+    except Exception:  # the message could name a file or a server
+        raise HTTPException(409, "The demo database could not be repaired. Load it again and try once more.") from None
 
 
 def _reviews(i: dict) -> list[tuple[str, str]]:
@@ -381,6 +409,7 @@ def prove(request: Request):
         areas=proof.areas(rows),
         profile=org_profile.progress(org_profile.of(sections)),
         scanned=any(s["last"] for s in seen),
+        packs=[s for s in seen if s["last"] and s["enabled"]] if auth.can(u, "pack.export") else [],
     )
 
 
@@ -407,6 +436,7 @@ def duty(request: Request, oid: str):
         "duty.html",
         d={**d, "changed": law.get("changed")},
         proofs=[e for e in storage.list_evidence() if e["obligation_id"] == oid],
+        other_needed=lambda e: issues.needs_another(u, e.get("created_by_id"), e["created_by"]),
         guide=evidence_guide(oid),
         found=[i for i in every if i["open"] and {*i["rules"]} & {*rules}],
         answers=proof.said_about(oid, sections) if auth.can(u, "register.view") else [],

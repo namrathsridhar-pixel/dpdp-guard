@@ -17,7 +17,7 @@ import json
 import re
 from typing import Any
 
-from . import auth, places, places_site, record, result, storage, work
+from . import auth, linked, places, places_site, record, result, storage, work
 
 VERSION = 2  # 2: how many people, and the name that a phone number in the code is written under
 MOST = 5_000  # locations of one scan that are kept; the numbers still count all of them
@@ -37,6 +37,7 @@ STATES = {
     "confirm": "Found in the code, please confirm",
     "not_issue": "Not an issue",
     "risk": "Risk accepted",
+    "elsewhere": "In another system of the product",
     "ours": "Closed: our business number",
 }
 OURS, PERSON = "ours", "person"  # the two answers to "Whose number is this?"
@@ -58,6 +59,10 @@ def locations(report: dict) -> dict:
     out = result.found(report)
     types, services = register.observed(report)
     body = {"v": VERSION, "at": out[:MOST], "n": len(out), "types": types, "services": services}
+    if beside := ((report.get("inventory") or {}).get("website") or {}).get("published"):
+        body["published"] = beside  # what the notice says beside the records (joined.py)
+    if about := linked.facts(report):
+        body["linked"] = about  # what the other repositories of the product need to know (linked.py)
     if looked := ((report.get("inventory") or {}).get("repo") or {}).get("looked"):
         body["files"] = looked
     return body
@@ -265,12 +270,12 @@ def _issue(target: str, key: str, last: tuple, status, first, end, times, gaps=(
 
 # ---------------------------------------------------------------- your own records
 def of_records(
-    rows: list[dict], profile: dict, custom=(), seen=(), names_of: dict[str, str] | None = None
+    rows: list[dict], profile: dict, custom=(), seen=(), names_of: dict[str, str] | None = None, aside=()
 ) -> list[dict]:
     """The issues in the register and in the answers, each of them once, however many scans there are. seen: (system, its
     locations) of the latest scan of each system; with its ID in "source_id", a type must be recorded for this system. A
     topic without any answer is not an issue: it is a step that is open."""
-    from . import policy, register
+    from . import joined, policy, register
 
     names_of = names_of or {}  # {ID of a system: its name}
     out: list[dict] = []
@@ -303,7 +308,7 @@ def of_records(
             services.setdefault(name, []).append(system)
     labels = {k: v for k, v, _ in register.options(custom)}
     called = lambda at: list(dict.fromkeys(seen[n][0] for n in at))  # noqa: E731
-    check = lambda rid: {"rule_id": rid, **register.CHECKS[rid]}  # noqa: E731
+    check = lambda rid: {"rule_id": rid, **(register.CHECKS.get(rid) or joined.CHECKS[rid])}  # noqa: E731
     if rows:  # an empty register was not compared: that is a step, and no issue
         unsaid: dict[int, dict[str, list]] = {}
         for kind, at in sorted(types.items()):
@@ -341,6 +346,13 @@ def of_records(
                 for line in item["evidence"]:
                     missing = ": missing " in line
                     add(item, _key(line), line, "fix" if missing else "review", line.split(":")[0])
+    for system, x in seen:
+        for rid, key, text in joined.notice_lines(x.get("published") or {}, profile):
+            add(check(rid), f"{system}: {key}", text, "review", at=[system])
+    for rid, key, text in joined.vendor_lines(services, rows, profile, aside):
+        add(
+            check(rid), key, text, "review", at=services.get(key) or sorted({s for at in services.values() for s in at})
+        )
     for item in policy.checks(profile):
         if item["outcome"] not in ("Failed", "Needs Review") or item.get("stated") or not started(item, profile):
             continue
@@ -350,7 +362,8 @@ def of_records(
                     add(item, _key(name), f"{name}: not answered", "review")
             else:
                 sure = item["outcome"] == "Failed" and n < item.get("wrong", 0)
-                add(item, _key(line), _answer(line), "fix" if sure else "review")
+                at = joined.seen_in(line, services) if item["rule_id"] == "POL-005" else ()
+                add(item, _key(line), _answer(line), "fix" if sure else "review", at=at)
     return list({i["id"]: i for i in out}.values())
 
 
@@ -410,6 +423,8 @@ def _path(i: dict, note: dict, today: str) -> dict:
         state = "gone"
     elif i["life"] == "found":
         state = "confirm"
+    elif i["life"] == "elsewhere":
+        state = "elsewhere"
     else:
         state = "accepted" if (note.get("accepted_at") or 0) >= (i["end"] or 0) > 0 else "checked"
     return {
@@ -466,7 +481,24 @@ def members(org: str) -> list[dict]:
 
 def alone(org: str) -> bool:
     """One person uses this installation, so nobody else can check a repair."""
+    if auth.demo_roles():
+        return sum(u["sub"] in auth.DEMO_PEOPLE.values() for u in members(org)) < 2
     return auth.mode() != "oidc" or len(members(org)) < 2
+
+
+def same_person(user: dict, by_id: str | None, by_name: str | None) -> bool:
+    """Did this person do it? By the ID. An older entry has only a name: then the same name counts as the same person,
+    which is the stricter way."""
+    if by_id:
+        return by_id == member_id(user)
+    return bool(by_name) and " ".join(str(by_name).lower().split()) == " ".join(
+        str(user.get("name") or "").lower().split()
+    )
+
+
+def needs_another(user: dict, by_id: str | None, by_name: str | None) -> bool:
+    """True when somebody else must approve this. False when it was somebody else's, or when nobody else is there."""
+    return same_person(user, by_id, by_name) and not alone(user.get("org_id", "default"))
 
 
 def assign(i: dict, user: dict, owner_id: str, due: str = "") -> None:
@@ -573,31 +605,53 @@ def _decided(row: dict, issues: list[dict]) -> None:
 
 
 def every(org: str = "default", user: dict | None = None) -> list[dict]:
-    """Every issue of the organisation, open or not, the most serious first. user: only what this person may see. Quick
-    checks never count."""
+    """Every issue of the organisation, open or not, the most serious first. user: only what this person may see: the
+    issues of the systems that are open to them, and the single issues that somebody gave to them. Quick checks never
+    count."""
     from datetime import date
 
-    from . import dashboard
+    from . import dashboard, vendors
 
     may = lambda s: user is None or auth.can_view_scan(user, s)  # noqa: E731
     systems: dict[str, list] = {}
+    closed: set[str] = set()  # systems that this person does not see: of these only what they own
+    given = storage.issues_owned(member_id(user), org) if user and user.get("id") else set()
     for s in storage.list_scans(1_000_000):
-        if s.get("scan_type") != "public" and s.get("status") == "done" and may(s):
+        if s.get("scan_type") == "public" or s.get("status") != "done":
+            continue
+        if may(s):
             systems.setdefault(record.target(s), []).append(s)
+        elif given:
+            closed.add(record.target(s))
+    for s in storage.list_scans(1_000_000) if closed else ():
+        if s.get("scan_type") != "public" and s.get("status") == "done" and record.target(s) in closed - set(systems):
+            systems.setdefault("\n" + record.target(s), []).append(s)
     names = {s["id"]: s["name"] for s in storage.list_sources(org)}
     out, latest = [], []
-    for rows in systems.values():
+    for key, rows in systems.items():
         rows.sort(key=lambda r: r["created_at"] or 0)
         name = names.get(rows[-1].get("source_id") or "") or dashboard.name(rows[-1])
         for i in (mine := of_system(rows)):
             i |= {"system": name, "source_id": rows[-1].get("source_id") or "", "seen_in": [name], "refs": []}
+        if key.startswith("\n"):
+            out += [i for i in mine if i["id"] in given]
+            continue
         out += mine
         if rows[-1].get("source_id") in names and (x := of_scan(rows[-1])):
             latest.append((name, {**x, "source_id": rows[-1]["source_id"]}))
+    mine = None if user is None else auth.source_ids(user, "source.view")
+    linked.settle(out, org, lambda sid: mine is None or sid in mine)
     if user is None or auth.can(user, "register.view"):
-        out += of_records(storage.register_rows(org), storage.policy_get(org), storage.custom_types(org), latest, names)
+        out += of_records(
+            storage.register_rows(org),
+            storage.policy_get(org),
+            storage.custom_types(org),
+            latest,
+            names,
+            vendors.aside(org),
+        )
     notes, today = storage.issue_notes(out, org), date.today().isoformat()
-    plans = {t: storage.work_list(t, org) for t in systems}
+    plans = {t: storage.work_list(t, org) for t in (k.strip("\n") for k in systems)}
     for i in out:
         note = dict(notes.get(i["id"]) or {})
         group = i["group"] or places_site.part_of(i["lead"])

@@ -535,6 +535,19 @@ rules:
       - "Leave it out, or show the last four digits only."
       - "If the person needs the detail, send a link that asks them to sign in."
       - "Change it in the tool that manages the templates, then scan again."
+  DB-SEC-006:
+    pick: "Tables with personal data are not open to every account"
+    good: "We saw no table with personal data that every account may read"
+    check: "Whether every account may read a table with personal data"
+    gap: "Every account of this database may read a table with personal data"
+    say: "The right to read this table was given to everybody who can sign in to the database, also to accounts that are made later."
+    why: "Nobody decides any more who needs these data. One forgotten account is enough to read all of them."
+    fix: "Take the right away from everybody, and give it only to the accounts that need it."
+    ask: [problem, "Is there a reason why every account must read this table?"]
+    steps:
+      - "Write down which programs and people read this table."
+      - "Give each of them the right of its own."
+      - "Take the right away from everybody (REVOKE SELECT ON the table FROM PUBLIC), then scan again."
   DB-INV-004:
     pick: "Data that needs extra care is really needed"
     good: "No column for caste, religion, income, pregnancy or mental health was seen"
@@ -995,6 +1008,30 @@ rules:
     why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
     ask: [problem, "Do these services get personal data from you?"]
+  REG-004:
+    good: The notice and your records name the same time for a complaint
+    check: Whether the notice and your records name the same time for a complaint
+    gap: The notice names another time for a complaint than your records
+    say: The notice on your website and your records give two different times to answer a complaint.
+    why: People may hold you to the time that you publish, and your team works with the other one.
+    fix: Decide which time is right, and write the same one in both places. It may be 90 days at most.
+    ask: [problem, "Is the time in the notice really meant for complaints?"]
+  REG-005:
+    good: The notice and your records name the same contact
+    check: Whether the notice and your records name the same contact
+    gap: The notice names another contact than your records
+    say: The notice on your website names another e-mail address than your records.
+    why: A question or a complaint that arrives at an old address is not answered in time.
+    fix: Find out which address is read, and write the same one in both places.
+    ask: [problem, "Are both addresses read, or is one of them old?"]
+  REG-006:
+    good: Every service that gets personal data is in your list of vendors
+    check: Whether every service that gets personal data is in your list of vendors
+    gap: A service gets personal data, and your list of vendors does not fit
+    say: The scan saw a service, and your list of vendors says something else.
+    why: "A vendor may process personal data for you only under a valid contract (s.8(2)), and people can ask for its name."
+    fix: Add the service to your list of vendors with its contract, or remove it.
+    ask: [problem, "Does this service get personal data from you?"]
   POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: Your policies have no response time of 90 days or less.}
   POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your records, say: Your records do not name who answers privacy questions.}
   POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}

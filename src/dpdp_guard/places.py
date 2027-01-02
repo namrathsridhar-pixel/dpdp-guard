@@ -19,7 +19,7 @@ IN_LISTS = {"fix": "Fix", "check": "Check", "ok": "OK", "wait": "Your answer"}  
 READABLE = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # the checks about values that can be read
 LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-UID-001", "DB-SEC-003", "DB-SEC-001", "DB-SEC-004", "DB-CON-001", "DB-CHD-001", "DB-RET-002"),
-    *("DB-SEC-005", "DB-RET-001", "DB-SEC-002", "DB-INV-003"),
+    *("DB-SEC-005", "DB-SEC-006", "DB-RET-001", "DB-SEC-002", "DB-INV-003"),
 ]
 SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
 NOUN = {"database": "database", "code": "code", "website": "website", "all": "system"}
@@ -126,6 +126,8 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
         if "CREDENTIAL" in (e.get("categories") or []):
             return "We never read codes or passwords. Confirm that they are stored as a hash"
         return f"Named like {label[:1].lower() + label[1:] if label[1:2].islower() else label}. Confirm that it is protected"
+    if rid == "DB-SEC-006":
+        return "Every account of the database may read this table"
     if rid == "DB-SEC-005":
         return f"{_count(n or 1, 'message template puts', 'message templates put')} a private detail into the message"
     if rid == "DB-UID-001":

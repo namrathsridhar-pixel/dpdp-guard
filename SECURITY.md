@@ -32,3 +32,10 @@ Only the latest release and the default branch receive security fixes.
 - Uploaded files stay in memory, are never written to a disk, and are gone when the scan ends. A folder is read only when
   the owner of the installation put it on the list, and no page shows its path.
 - Scanned code is never executed.
+- Each scan runs in a process of its own. It gets what it needs through a pipe, not the keys of the app. Stop ends it with everything it
+  started. It has a limit of memory and of disk (the limit of memory is not kept on macOS).
+- Every connection of the scan browser passes one place that looks up the address once, refuses everything inside a network, and
+  connects to exactly that address. Where a company proxy makes the connection, that proxy looks the name up again.
+- The audit log is numbered and sealed with the key of the server. Who has the database and the key can still write a new log; an
+  older evidence pack then shows the difference.
+- With the sign-in of a company only its own organisation comes in, and people are known by the ID of the service, never by an address.

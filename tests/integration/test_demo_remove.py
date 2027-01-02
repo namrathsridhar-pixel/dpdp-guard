@@ -26,7 +26,7 @@ def store(env, monkeypatch):
 
 def content(storage) -> dict:
     """Every table except the ones that only ever grow: audit, history and the list of demo loads."""
-    grows = {"audit", "register_history", "policy_history", "demo_loads", "sqlite_sequence"}
+    grows = {"audit", "audit_head", "register_history", "policy_history", "demo_loads", "sqlite_sequence"}
     tables = [r[0] for r in storage.db().execute("SELECT name FROM sqlite_master WHERE type='table'")]
     rows = lambda t: sorted(repr(tuple(r)) for r in storage.db().execute(f"SELECT * FROM {t}"))
     return {t: rows(t) for t in tables if t not in grows}
@@ -630,3 +630,14 @@ def test_what_was_loaded_is_kept_as_plain_content_without_a_password(server):
         and "secret" not in json.dumps(rows)
         and "password" not in json.dumps(rows)
     )
+
+
+def test_a_seeded_source_that_was_shared_with_a_real_person_stays(store):
+    """The seed shares its systems with its made-up people. Somebody who shares one with a real person has used it."""
+    sid = seeded(store)[0]["sources"][2]
+    assert len(demo_data.plan()["sources"]) == 6
+    asha = next(u for u in store.list_users() if u["name"] == "Asha Rao")
+    real, _ = store.sign_in("nila", "nila@x.in", "Nila", ["team_member"])
+    store.share_systems(real["id"], [sid], asha)
+    demo_data.remove("asha")
+    assert [x["id"] for x in store.list_sources()] == [sid]

@@ -49,7 +49,7 @@ def test_nothing_opens_without_signing_in(env):
     assert opened == []
 
 
-@pytest.mark.parametrize("role", ["admin", "compliance_manager", "engineering_manager", "contributor", "viewer"])
+@pytest.mark.parametrize("role", list(auth.ROLES))
 def test_a_role_without_the_permission_is_refused(env, role):
     _, app, storage = env
     member(storage, "first", ["admin"])
@@ -57,6 +57,8 @@ def test_a_role_without_the_permission_is_refused(env, role):
     wrong = []
     for m, p, r, who in _all(app):
         may = None if who.startswith("demo") else routes.may(who, {role})
+        if may and "/sources/{sid}" in p and role not in auth.PERMISSIONS["source.view"]:
+            may = False  # a right over a system holds only for a system that was shared with this person
         if may is not None:
             status = _ask(c, m, _fill(p), r)
             if may == (status == 403):

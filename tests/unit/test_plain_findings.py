@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from dpdp_guard import findings, policy, register, rulepack, scope
+from dpdp_guard import findings, joined, policy, register, rulepack, scope
 
 RULES = rulepack.load()["rules"]
 WORDS = findings.words()["rules"]
@@ -13,7 +13,7 @@ COUNTED = {rid for rid, r in RULES.items() if r["severity"] != "INFO"}
 
 
 def test_every_check_that_can_need_work_has_plain_words():
-    every = COUNTED | set(policy.CHECKS) | set(register.CHECKS)
+    every = COUNTED | set(policy.CHECKS) | set(register.CHECKS) | set(joined.CHECKS)
     assert set(WORDS) == every
     for rid, w in WORDS.items():
         assert w.get("gap") and w.get("say") and w.get("good"), rid
@@ -29,7 +29,7 @@ def test_the_words_never_overclaim():
 
 @pytest.mark.parametrize("rid", sorted(WORDS))
 def test_every_finding_shows_one_provision_with_its_page(rid):
-    refs = (policy.CHECKS.get(rid) or register.CHECKS.get(rid) or {}).get("ref", [])
+    refs = (policy.CHECKS.get(rid) or register.CHECKS.get(rid) or joined.CHECKS.get(rid) or {}).get("ref", [])
     law = findings.law(rid, refs)
     assert law and law["url"].endswith(f"#page={law['page']}") and law["short"] in law["name"]
     if RULES.get(rid, {}).get("obligations"):

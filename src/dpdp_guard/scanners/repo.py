@@ -23,11 +23,11 @@ from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .. import rulepack
+from .. import childenv, rulepack
 from ..masking import mask_text, mask_value
 from ..points import digest
 from ..validators import in_code_line
-from . import code_more, syntax
+from . import calls, code_more, syntax
 
 SRC_EXT = {
     ".py",
@@ -1151,7 +1151,7 @@ def _branch_of(dest: str) -> str:
     """The branch that is checked out, or "" (a tag, or no answer)."""
     try:
         cmd = ["git", "-C", dest, "symbolic-ref", "--short", "-q", "HEAD"]
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.strip()
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=childenv.plain()).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -1185,7 +1185,7 @@ def clone(
     u = urlparse(url)
     if u.scheme != "https" or not u.netloc:
         raise ScanError("url")
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env = childenv.plain({"GIT_TERMINAL_PROMPT": "0"}, network=True)
     if token:
         # Keep the token out of process arguments and the checkout's remote URL.
         value = base64.b64encode(f"{_git_user(u, access)}:{token}".encode()).decode()
@@ -1364,6 +1364,7 @@ def changed_files(path: str, since: str) -> set[str]:
         capture_output=True,
         text=True,
         timeout=30,
+        env=childenv.plain(_HISTORY_ENV),
     )
     if out.returncode:
         raise ValueError("Could not compare with that ref. Fetch it first (for example: git fetch origin main)")
@@ -1489,7 +1490,7 @@ def _gitleaks(root: Path, config: Path | None, timeout_s: float):
         ]
         cmd += ["-s", str(root), "-c", str(rules), "-i", tmp, "-r", str(out), "-f", "json"]
         try:
-            res = subprocess.run(cmd, capture_output=True, timeout=timeout_s)
+            res = subprocess.run(cmd, capture_output=True, timeout=timeout_s, env=childenv.plain())
             if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
                 return None
             return json.loads(out.read_text(encoding="utf-8") or "[]")
@@ -2269,16 +2270,6 @@ def _workers(n_files: int) -> int:
 WORKER_ARGS = ["-m", "dpdp_guard.scanners.repo_worker"]  # after sys.executable; tests replace it to break a worker
 
 
-def _worker_env() -> dict:
-    """The environment for worker processes: this running copy of dpdp_guard comes first on PYTHONPATH, so a worker
-    never imports a different installed copy (a second checkout, a Docker image, a run from source)."""
-    import dpdp_guard
-
-    here = str(Path(dpdp_guard.__file__).resolve().parents[1])
-    rest = [x for x in os.environ.get("PYTHONPATH", "").split(os.pathsep) if x and x != here]
-    return {**os.environ, "PYTHONPATH": os.pathsep.join([here, *rest])}
-
-
 FILE_SECONDS = 30.0  # the longest time for one file
 # Read even a few files in a process of their own, so that none can hold up the scan. The app and the command line switch it
 # on for every scan; it costs about a second.
@@ -2327,7 +2318,7 @@ class _Reader:
             stderr=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
-            env=_worker_env(),
+            env=childenv.python(),
         )
         threading.Thread(target=self._take, daemon=True).start()
         try:
@@ -2563,6 +2554,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         big = p.stat().st_size > MAX_PARSE
     except OSError:
         big = False
+    out["calls"] = []  # addresses that this file calls (calls.py)
     out["big_source"] = big and suffix not in DATA_EXT and suffix not in {".json", ".xml", ".sql"}
     is_code = suffix not in {".json", ".xml"} and suffix not in DATA_EXT and not big
     config = suffix in _CONFIG_EXT or p.name.startswith(".env")
@@ -2573,6 +2565,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     kind = ".env" if p.name.startswith(".env") else p.suffix  # ".env.example" is written like ".env"
     no_comments, bare = strip_lines(lines, kind) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
+    if is_code and not sample:
+        out["calls"] = calls.found("\n".join(no_comments), suffix)
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     proofs: dict = {"functions": [], "protections": [], "schemas": [], "routes": []}  # what can prove a control
     py_ast = False
@@ -2906,7 +2900,8 @@ def own_view(root: Path):
     say = lambda *a: _git_text(root, *a, timeout=10).strip()  # noqa: E731
     with tempfile.TemporaryDirectory(prefix="dpdp-history-") as tmp:
         view = Path(tmp) / "view.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(view)], check=True, capture_output=True, timeout=20)
+        new = ["git", "init", "-q", "--bare", str(view)]
+        subprocess.run(new, check=True, capture_output=True, timeout=20, env=childenv.plain())
         # in bytes: Windows ends a line of a text file with two characters, and Git takes the first for a part of the name
         put = lambda name, line: (view / name).write_bytes(line.encode() + b"\n")  # noqa: E731
         objects = (root / say("rev-parse", "--git-path", "objects")).resolve()
@@ -2930,7 +2925,7 @@ def _git_text(root: Path, *args, timeout: float) -> str:
         encoding="utf-8",  # what Git writes; Windows would read it in its own old code page
         errors="replace",
         timeout=max(0.5, timeout),
-        env={**os.environ, **_HISTORY_ENV},
+        env=childenv.plain(_HISTORY_ENV),
         check=True,
     ).stdout
 
@@ -2948,7 +2943,7 @@ def _history_gitleaks(root: Path, n: int, timeout_s: float):
             + ["--log-opts", f"--max-count={n} HEAD", "-r", out, "-f", "json"],
             capture_output=True,
             timeout=timeout_s,
-            env={**os.environ, **_HISTORY_ENV},
+            env=childenv.plain(_HISTORY_ENV),
         )
         if res.returncode != 0:
             return None
@@ -3009,7 +3004,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             stderr=subprocess.DEVNULL,
             encoding="utf-8",
             errors="replace",
-            env={**os.environ, **_HISTORY_ENV},
+            env=childenv.plain(_HISTORY_ENV),
         )
     except OSError:
         out["said"] = "Git could not be run, so old versions could not be confirmed."
@@ -3225,6 +3220,7 @@ def _inspect(
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     joins: dict = {k: [] for k in JOINED}
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
+    api_calls: list[dict] = []
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
     pf["access_mw"], pf["viewsets"], pf["stage_c"], pf["central_login"] = [], [], [], []
@@ -3295,6 +3291,7 @@ def _inspect(
             framework_at = framework_at or res["framework_at"]
             flows += res["flows"]
             sentry_hits += res.get("sentry", [])
+            api_calls += [{**x, "file": rel} for x in res.get("calls") or ()]
             if res.get("stage_c"):
                 pf["stage_c"].append((rel, res["stage_c"]))
             got = res.get("proofs") or {}
@@ -3840,6 +3837,7 @@ def _inspect(
                 whole=only is None and not timed_out and not over_limit and len(selected) < MAX_FILES,
             ),
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
+            "api": calls.kept(_all_routes(pf), api_calls, bool(pf["schemas"] or pf["writes"])),  # who calls whom
         },
         "stats": {
             "scope_hash": digest([sorted(paths), max_files]),
@@ -4024,11 +4022,13 @@ def scan_repo(
                     "The server refused the access token (expired, revoked or without access to this "
                     "repository); the public repository was read without it"
                 )
-            sha = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True, timeout=10).strip()
+            said = {"text": True, "timeout": 10}
+            head = ["git", "-C", dest, "rev-parse", "HEAD"]
+            sha = subprocess.check_output(head, **said, env=childenv.plain()).strip()
             if re.fullmatch(r"[a-f0-9]{40}", sha):
                 result["stats"]["commit"] = sha
                 branch = subprocess.check_output(
-                    ["git", "-C", dest, "branch", "--show-current"], text=True, timeout=10
+                    ["git", "-C", dest, "branch", "--show-current"], **said, env=childenv.plain()
                 ).strip()
                 # Do not copy arbitrary branch names (which may contain personal data) to reports.
                 if branch in {"main", "master", "develop", "development", "staging", "production"}:

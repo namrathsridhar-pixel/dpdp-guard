@@ -20,7 +20,7 @@ def test_workspace_controls_follow_role(env):
         if role == "compliance_manager":
             assert f"/sources/{site}/run" in as_user(env, user["id"]).get("/systems").text
     html = client.get("/admin/users").text
-    assert 'id="invite"' in html and 'aria-label="Search members"' in html
+    assert 'id="invite"' in html and 'data-open="invite"' in html
     assert f"/admin/users/{admin['id']}/roles" not in html
 
 

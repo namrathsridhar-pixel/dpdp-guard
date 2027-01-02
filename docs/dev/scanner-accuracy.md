@@ -1,9 +1,9 @@
 # Scanner accuracy
 
-## Current results (1 January 2027, rule pack 1.18.0)
+## Current results (2 January 2027, rule pack 1.19.0)
 
 843 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 163 of 172 planted problems found, 9 missed.
-Measured on 1 January 2027 with rule pack 1.18.0. No problem was called "Passed": each missed one was shown as "Needs review".
+Measured on 2 January 2027 with rule pack 1.19.0. No problem was called "Passed": each missed one was shown as "Needs review".
 
 | Standard scan | Cases | Problems planted | Found | Missed | False alarms | False passes |
 |---|---|---|---|---|---|---|

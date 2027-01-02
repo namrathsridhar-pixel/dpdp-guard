@@ -13,6 +13,7 @@ import time
 import uuid
 from datetime import date
 from typing import Any
+from urllib.parse import urlparse
 
 from . import declared, ownwords, records, storage
 
@@ -168,40 +169,6 @@ LEADS_INSIDE = "This page leads to an address inside a network, so it was not op
 UNKNOWN = "This address does not exist, or it is not public. Look at it in a browser"
 
 
-def _leads_to(address: str) -> tuple[str, str]:
-    """(the address where a link ends, why it may not be opened). Each redirect is looked at before it is followed, because a
-    public page can lead to an address inside the network."""
-    import urllib.error
-    import urllib.request
-    from urllib.parse import urljoin, urlparse
-
-    from .scanners import website
-
-    class Stay(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *a, **k):
-            return None
-
-    opener = urllib.request.build_opener(Stay)
-    for hop in range(6):
-        if website.is_demo_site(address):
-            return address, ""
-        if website.inside_a_network(address):
-            return address, LEADS_INSIDE if hop else INSIDE
-        if not website._is_public(urlparse(address).hostname or ""):
-            return address, LEADS_INSIDE if hop else UNKNOWN
-        try:
-            with opener.open(urllib.request.Request(address, headers={"User-Agent": "DPDP Guard"}), timeout=10):
-                return address, ""
-        except urllib.error.HTTPError as e:
-            to = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
-            if not to:
-                return address, ""  # the browser says what is wrong with it
-            address = website.prepare_url(urljoin(address, to))
-        except (OSError, ValueError):
-            return address, ""
-    return address, "This page leads to another one too many times"
-
-
 def read_link(url: str) -> dict:
     """The same for a page on the web. It is opened once, like the first page of a scan: no button is pressed, and the
     same addresses are refused."""
@@ -211,12 +178,12 @@ def read_link(url: str) -> dict:
 
     at: dict[str, Any] = {"at": time.time(), "from": "link"}
     try:
-        address, why = _leads_to(website.safe_url(website.prepare_url(url)))
-        if why:
-            return at | {"state": "failed", "why": why}
+        address = website.safe_url(website.prepare_url(url))
+        if website.inside_a_network(address):
+            return at | {"state": "failed", "why": INSIDE}
         col = website.Collector(address, {"page_limit": 1, "cookie_choices": False, "accept_journey": False, "preferences_journey": False})  # fmt: skip
-        with sync_playwright() as p:
-            browser = website._launch(p, demo=col.demo)
+        with website._gate(col.demo, col.inside) as col.gate, sync_playwright() as p:
+            browser = website._launch(p, col.gate)
             try:
                 seen = col.run(browser)
             finally:
@@ -226,10 +193,16 @@ def read_link(url: str) -> dict:
     except Exception as why:  # the message of an unknown fault can hold an address: only its kind is said
         return at | {"state": "failed", "why": f"the page could not be opened ({type(why).__name__})"}
     page = next((x for x in seen.get("pages") or [] if x.get("ok")), None)
+    said = str((seen.get("start") or {}).get("error") or "")
+    if (
+        not page and said.startswith("Blocked") and col.gate.refused
+    ):  # the guard of the browser looked at every address, also after a redirect
+        here = (urlparse(address).hostname or "").lower() in col.gate.refused
+        return at | {"state": "failed", "why": UNKNOWN if here else LEADS_INSIDE}
     if not page:
         return at | {
             "state": "failed",
-            "why": str((seen.get("start") or {}).get("error") or "the page did not open")[:200],
+            "why": (said or "the page did not open")[:200],
         }
     if len((page.get("text") or "").split()) < 20:
         return at | {"state": "failed", "why": "it holds too little text to be a notice"}

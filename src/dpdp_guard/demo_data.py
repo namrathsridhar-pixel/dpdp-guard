@@ -202,7 +202,14 @@ def _as_loaded(conn, row: dict, loaded: dict) -> bool:
     n = lambda sql, *a: conn.execute("SELECT COUNT(*) FROM " + sql, a).fetchone()[0]
     scans, sid = _scans(conn, row["id"]), row["id"]
     said = n("column_answers WHERE source_id=?", sid) + n("place_work WHERE target=?", "source:" + sid)
-    said += n("grants WHERE scope_type='source' AND scope_id=?", sid) + n("schedules WHERE source_id=?", sid)
+    made_up = [sub for sub, *_ in demo.PEOPLE]  # the seed shares its own systems with its own people: no decision
+    said += n(
+        "grants WHERE scope_type='source' AND scope_id=? AND user_id NOT IN "
+        f"(SELECT id FROM users WHERE sub IN ({','.join('?' * len(made_up))}))",
+        sid,
+        *made_up,
+    )
+    said += n("schedules WHERE source_id=?", sid)
     for table in ("place_checks", "finding_reviews", "resolutions"):
         said += sum(n(f"{table} WHERE scan_id=?", s) for s in scans)
     return sorted(scans) == sorted(loaded["scans"]) and not said

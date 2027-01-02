@@ -20,7 +20,7 @@ def test_complete_risk_catalogue():
     assert raw["version"] == PACK["version"]
     assert set(raw["severity_levels"]) == set(points.SEV_ORDER)
     assert set(wr.OUTCOMES) <= set(raw["outcomes"])
-    assert len(RULES) == 77  # 35 website, 28 repository, 14 database
+    assert len(RULES) == 78  # 35 website, 28 repository, 15 database
     assert all(r["ref"] and r["rationale"] and r["remediation"] for r in RULES.values())
     duties = [o for o in PACK["obligations"] if o["check"] == "manual"]
     assert len(duties) == 38 and {o["evidence_weight"] for o in duties} == {
