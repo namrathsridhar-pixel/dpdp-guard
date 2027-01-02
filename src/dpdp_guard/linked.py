@@ -183,7 +183,8 @@ def settle(out: list[dict], org: str, may_see=lambda sid: True) -> None:
         at = f", {j['at']}" if seen and j["at"] else ""
         i["linked"] = {"how": j["how"], "by": [{"id": x["id"], "name": x["name"]} for x in seen], "title": i["title"]}
         if j["how"] == "handled":
-            i["life"], i["linked"]["say"] = "elsewhere", f"Handled in {name}{at}"
+            i |= {"life": "elsewhere", "title": f"{name} has {what}"}
+            i["linked"]["say"] = f"Handled in {name}{at}"
         elif j["how"] == "once":
             i["life"], i["linked"]["say"] = "elsewhere", f"Asked once for the whole product, at {name}"
         elif j["how"] == "ask":

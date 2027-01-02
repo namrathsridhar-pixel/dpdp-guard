@@ -105,7 +105,7 @@ def found(report: dict) -> list[dict]:
         if state not in record.OPEN or i.get("found") or i["state"] == "excluded" or rid in had:
             continue
         pages = [path_of(x) for x in record._places(report, rid)] if i["section"] == "website" else []
-        where = pages[0] + (f" and {len(pages) - 1} more pages" if len(pages) > 1 else "") if pages else ""
+        where = and_more(pages)
         out.append(
             {
                 **{"kind": i["section"], "k": rid, "g": "", "n": "", "s": state, "r": [rid], "l": rid},
@@ -115,6 +115,12 @@ def found(report: dict) -> list[dict]:
             }
         )
     return out
+
+
+def and_more(pages: list[str]) -> str:
+    """The first page, and how many more: "/a and 2 more pages"."""
+    more = len(pages) - 1
+    return f"{pages[0]} and {more} more page{'s' if more > 1 else ''}" if more > 0 else "".join(pages)
 
 
 def order(row: dict) -> tuple:

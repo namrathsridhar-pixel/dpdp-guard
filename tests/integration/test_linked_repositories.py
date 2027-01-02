@@ -212,6 +212,9 @@ def test_the_pages(shop, client):
     i = found(web, LOG)
     text = client.get(f"/issues/{i['id']}").text
     assert "Handled in api" in text and "See the product" in text
+    assert (
+        "<h1>api has a setting for how long logs are kept</h1>" in text
+    )  # never "no setting was found" beside "handled"
     assert "part of web" in client.get("/systems").text
     client.post(f"/systems/{web}/product", data={"product_id": "", "name": "Learner portal"})
     assert "Learner portal" in client.get(f"/systems/{web}").text

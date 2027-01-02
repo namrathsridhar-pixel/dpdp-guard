@@ -100,6 +100,7 @@ MAX_PER_RULE = 50
 MAX_FILES = 20000
 MAX_REPO_MB = int(os.environ.get("DPDP_MAX_REPO_MB", "500"))
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_NO_POST = re.compile(r"\b(?:e-?(mail)|ip)\s+address(?:es)?\b", re.I)  # words on a page: "your email address"
 STRING = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(.*?)\1")
 INTERP = re.compile(r"\$?\{([^{}]*)\}")
 
@@ -2742,7 +2743,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 hits.append({"file": rel, "line": i, "word": (m.group(0) if m else "")[:40], **(setting or {})})
         cats = set()
         if is_code and not sample:
-            for tok in set(TOKEN.findall(code)) | _names_in_strings(line):
+            read = _NO_POST.sub(lambda m: "email_address" if m[1] else "ip_address", code)
+            for tok in set(TOKEN.findall(read)) | _names_in_strings(line):
                 c = clf.classify(tok)
                 if c:
                     cats.add(c)
