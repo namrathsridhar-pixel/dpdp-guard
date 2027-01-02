@@ -18,7 +18,7 @@ short_description: DPDP Act readiness scanner for websites, code and databases
 DPDP Guard scans **websites, code repositories (GitHub, GitLab), databases and files** and checks what it finds against India's
 **Digital Personal Data Protection Act, 2023** and the **DPDP Rules, 2025**. A real browser tests the consent banner,
 the code is read structurally (never run), and databases are sampled read-only. Every result carries masked evidence,
-the Act section and Rules clause with the Gazette text, and a fix. A guided questionnaire covers the duties a scan
+the Act section and Rules clause with the Gazette text, and a fix. Your policies cover the duties a scan
 cannot see, and your data register is compared with what the scans find. Everything runs on your own network.
 
 > **Not legal advice and not a certification.** DPDP Guard reports technical indicators mapped to the Act and Rules.
@@ -45,17 +45,18 @@ cannot see, and your data register is compared with what the scans find. Everyth
   can test ("2 of the 4 areas this scan tests"); the issues to fix by severity; board PDF, findings CSV, JSON, SARIF and
   a signed evidence pack; a CI release gate. No score is shown.
 - **Organisation source or external check:** tick **Owned by our organisation** in New scan (website, code or
-  database) to add the target to Data sources. Organisation sources are compared with your data register and DPDP
-  questionnaire and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
+  database) to add the target to Data sources. Organisation sources are compared with your data register and
+  policies and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
   check** on DPDP Act and Rules only, visible to whoever ran it.
-- **DPDP questionnaire:** 13 guided steps for the compliance officer (notice, consent, rights, security,
-  protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
-  answer is linked to the duty it evidences; with the scans, all 62 duties in the rule pack are asked or checked.
+- **Policies:** what you do that no scan can see, in five topics: requests and complaints, consent, security, breach, deleting.
+  Three more topics (children and guardians, Significant Data Fiduciary, benefits of the State) open only when your profile
+  says that they apply. Each asks for a fact: a date, a name or a document. With the scans, all 62 duties in the rule pack
+  are asked or checked.
 - **Data register, vendors and notices:** one entry for each thing you do with personal data (what, why, whose, why it is
   allowed, how long, who else gets it), one list of vendors, and each version of your privacy notice, read point by point.
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
-- **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
-  from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
+- **Demo scenarios:** a positive and a negative organisation (register, policies and a 340,000-row database) load
+  from **Load demo data** on the Data register or Policies, and can be scanned straight away.
 - **Accuracy you can check:** 843 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
   163 of 172 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
   2 January 2027 with rule pack 1.19.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
@@ -83,9 +84,9 @@ python -m playwright install chromium
 scripts/demo.sh --reset
 ```
 
-Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with sources and scan history. To fill the
-Data register and DPDP questionnaire, press **Load demo data** (top-right on either page) and pick the positive or negative
-scenario. The walk-through is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
+Then open http://127.0.0.1:8000. The demo seeds a fictional online school with its systems, its records, requests of people and
+some weeks of scans. For a large database with problems, open **Connect a system**, **Database** and press **Load demo database**.
+The school keeps its records. The walk-through is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
 
 ```bash
 dpdp-guard scan --repo . --url https://www.example.in --out dpdp-report
@@ -153,7 +154,7 @@ flowchart LR
   WS --> E[Rule engine<br/>rule pack: rules, obligations, citations]
   RS --> E
   DS --> E
-  P[(Data register<br/>DPDP questionnaire)] --> E
+  P[(Data register<br/>vendors, notices, policies)] --> E
   E --> S[10 areas, issues, release gate]
   S --> RD[DPDP readiness<br/>all organisation sources]
   S --> R[Reports: web, PDF, CSV, JSON, SARIF, evidence pack]

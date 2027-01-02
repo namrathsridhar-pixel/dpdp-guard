@@ -138,11 +138,11 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: `test_policy_topics.py`, no fact is asked twice | The list got the seven new fields of the activity |
 
 ## Still to do at the End
-- The activities of the demo need their systems. Until then the demo asks in which systems the data of its older entries is.
-- The demo still loads answers in the shape of the thirteen steps. It gets facts with the new demo organisation.
-- `policy.py` still holds the code that read and checked the old form (`normalise`, `problems`, `step_state`, `OWN_HINT`). Only tests use it, to
-  store older answers. It goes with the new demo.
-- README, `demo-script.md` and `how-it-works.md` still say "DPDP questionnaire". The guide is up to date.
+- Done with the demo company (`demo_company.py`): activities with their systems, policies with facts, and README, `demo-script.md` and
+  `how-it-works.md` say "Policies".
+- `policy.py` still holds the code that read and checked the old form (`normalise`, `problems`, `step_state`, `OWN_HINT`). Tests use it to
+  store older answers. The two scenarios of "Load demo data" still load the older form on purpose: they show what an older
+  customer sees. When they get the new form too, this code can go.
 
 ## Failing tests
 None.

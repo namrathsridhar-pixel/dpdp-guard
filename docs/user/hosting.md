@@ -98,7 +98,7 @@ again.
 > 1. Choose **Files** and upload the file made-up-customers.csv. Do you understand the result?
 > 2. Open the first problem. Do you understand what is wrong and what should be there instead?
 > 3. Scan a website that belongs to you. Is something wrong in the result?
-> 4. Open **DPDP questionnaire** and answer a few questions.
+> 4. Open **Policies** and answer a few questions.
 >
 > Then tell me: What did you not understand? What was wrong? What was missing? Would you use it at work, and for what?
 

@@ -19,10 +19,10 @@ is shown as **Not checked**, never counted as a pass.
 - **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
   quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
   lawyer.
-- **External checks** use DPDP Act and Rules only. They are never compared with your data register or DPDP questionnaire and never
+- **External checks** use DPDP Act and Rules only. They are never compared with your data register or policies and never
   count in DPDP readiness.
 - **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
-  answers in the DPDP questionnaire, not proven by a scan.
+  answers in the policies, not proven by a scan.
 - **Texts in your own words** ("Other, please explain", notes, links to a proof) are kept and shown, not checked. We cannot check a
   text against the law and never open a link, so such an answer stays on Needs review.
 - **Personal values in these texts** are recognised by their form: Aadhaar, PAN, card, passport, voter ID and similar numbers, email
@@ -132,7 +132,7 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 | Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
 <!-- types:end -->
 
-- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in DPDP questionnaire, never looser.
+- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter under Policies, Security, never looser.
 - **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
 - **One type with several uses.** A scan cannot know which use a row belongs to. It compares with the longest limit and names it.
   Rows that are older than a shorter limit need a person's look. The export of the register has a line for each use.

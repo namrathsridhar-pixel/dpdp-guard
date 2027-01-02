@@ -8,14 +8,14 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 |---|---|
 | **62** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
 | **78** | automated checks: 35 website, 28 code, 15 database |
-| **21** | organisation checks from your records: REG-001 to 006 (data register and notices), POL-001 to 015 (DPDP questionnaire) |
+| **21** | organisation checks from your records: REG-001 to 006 (data register and notices), POL-001 to 015 (policies, vendors and notices) |
 | **10** | DPDP areas every result rolls up into |
 
 ## 1. The idea
 
 DPDP Guard looks at three places where personal data lives (your **website**, your **code** and your **databases**),
 compares what it observes with the duties the Act and Rules place on a Data Fiduciary, and compares your organisation's
-own records (data register and DPDP questionnaire) with the law and with what the scans find.
+own records (data register, vendors, notices and policies) with the law and with what the scans find.
 
 1. **You start a scan:** a website address, code repository or database connection, and a mode.
 2. **Safety gate:** public addresses only for websites; database hosts must be allowed, and the session is proven
@@ -34,7 +34,7 @@ indicators mapped to the law, not legal advice and not a certification.
 |---|---|---|
 | Duties (62) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
 | Automated checks (78) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
-| Organisation checks (21) | REG-001 to 006 compare the data register and the notices with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
+| Organisation checks (21) | REG-001 to 006 compare the data register and the notices with the scans; POL-001 to 015 check what your policies, vendors and notices say | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
 Section references and quotes are verified against the Gazette texts. How the law is split into duties and checks is
@@ -128,23 +128,21 @@ vendors does not fit your data register or what a scan saw.
 
 **Not covered:** the duties of a Consent Manager (Rule 4, First Schedule). The profile says so when you are one.
 
-**DPDP questionnaire**, 13 steps with questions about the duties a scan cannot see:
+**Policies** hold what you do that no scan can see. Each topic asks for facts: a date, a name, a number or a document. The
+vendors and the notices have their own pages, and no fact is asked twice.
 
-| Step | Checks |
+| Where | Checks |
 |---|---|
-| About your organisation | Decides which duties apply (Third Schedule class, Consent Manager) |
-| Privacy contact and grievances | POL-001 grievances within 90 days; POL-002 contact named and published |
-| Privacy notice | POL-008 every item of s.5 and Rule 3 |
-| Consent | POL-009 clear, limited, provable, as easy to withdraw as to give |
-| Consent purposes | POL-006 each purpose tied to a notice version |
-| Rights requests | POL-010 access, correction, erasure, nomination, published means |
-| Security safeguards | POL-011 the Rule 6 safeguards |
-| Protection by data type | How strictly each type must be stored; every database scan uses it. Stricter than the default, never looser |
-| Breach response | POL-003 an owner, the Board without delay and within 72 hours, each person told |
-| Retention and erasure | POL-012 erasure on time by you and your vendors, logs kept one year |
-| Children and guardians | POL-004 verifiable parental consent; POL-013 no tracking or targeted ads, guardians verified |
-| Vendors and transfers | POL-005 signed contracts; POL-014 safeguards in contracts, transfers checked |
-| Significant Data Fiduciary | POL-007 status declared; POL-015 the additional duties |
+| Profile | Decides which duties apply (kind of company, children, Consent Manager) |
+| Policies: Requests and complaints | POL-001 complaints within 90 days; POL-002 contact named and published; POL-010 access, correction, erasure, nomination |
+| Policies: Consent | POL-009 clear, limited, provable, as easy to withdraw as to give; POL-006 each purpose tied to a notice version |
+| Policies: Security | POL-011 the Rule 6 safeguards. Under **More details**: how strictly each type of data must be stored, stricter than the default, never looser |
+| Policies: Breach | POL-003 an owner, the Board without delay and within 72 hours, each person told |
+| Policies: Deleting | POL-012 erasure on time by you and your vendors, logs kept one year |
+| Policies: Children and guardians, only when the profile says so | POL-004 verifiable parental consent; POL-013 no tracking or targeted ads, guardians verified |
+| Policies: Significant Data Fiduciary, only when the profile says so | POL-007 status declared; POL-015 the additional duties |
+| Notices | POL-008 every item of s.5 and Rule 3, read from the text of each version |
+| Vendors | POL-005 signed contracts; POL-014 safeguards in contracts, transfers checked |
 
 An honest **No** fails that check; **Not sure** or no answer needs review.
 
@@ -166,7 +164,7 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 | Each scan | Counted out of the areas that scan tests, for example "Not met in 2 of the 4 areas this scan tests"; the other areas are named, with where they are tested |
 | Headline | Issues to fix by severity, and how many checks gave a clear result |
 | Release gate | Fail on a confirmed critical or blocker issue; Insufficient evidence when too little gave a clear result |
-| DPDP readiness | All organisation sources together with your register and questionnaire, out of the 10 areas |
+| DPDP readiness | All organisation sources together with your register and policies, out of the 10 areas |
 
 ## 9. How accuracy is measured
 

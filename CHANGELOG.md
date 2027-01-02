@@ -23,6 +23,9 @@ so the dates below are the dates the work landed, not release dates.
 - A save that broke off in the middle left its first half for the next save. It is taken back at once now.
 
 ### Added
+- **The demo is a whole company now.** `dpdp-guard demo seed` makes an online school for adults: two code repositories that work together, a
+  website before and after the repair, six activities, six vendors, a notice in two versions, policies with facts, two requests and one closed
+  exercise. Every day is counted from today. `--no-records` leaves the records out.
 - **Several repositories, one product.** Put the repositories of one product together on the page of a system. A record of consent, a way to
   complain or the deletion of old data is then asked once for the product. What another repository has counts only when this code calls it
   and keeps no data of its own, or when a person says so. Else it is a question. A repository that nobody scanned is "Not checked", never
@@ -35,6 +38,7 @@ so the dates below are the dates the work landed, not release dates.
   organisation, never in a quick check. Each use is in the audit log.
 
 ### Changed
+- Home says "Your target" or "Set by law" beside a request, and the lists of the records break no word in the middle.
 - **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
   that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer
   stay for the people who have them and are given to nobody new. Nobody gets more rights by this update.

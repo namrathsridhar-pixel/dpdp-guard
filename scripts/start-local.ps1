@@ -2,8 +2,8 @@
 #
 #   .\scripts\start-local.ps1            update main, install, start the app with the demo data you already have
 #   .\scripts\start-local.ps1 -Reset     ...and load fresh demo sources and scans first (about 2-5 minutes).
-#                                        The Data register and DPDP questionnaire start empty: press Load demo data
-#                                        on each page to fill them.
+#                                        The records of the made-up school are filled in too: activities, vendors,
+#                                        notices, policies, two requests and one exercise.
 #   .\scripts\start-local.ps1 -Reset -SkipWebsite   ...the same in under a minute: skips the 6 browser scans of
 #                                        the demo website history (website scans still work from the app)
 #   .\scripts\start-local.ps1 -Tests     ...and run the fast tests before starting
@@ -75,7 +75,7 @@ if ($Reset) {
         Step "Loading fresh demo data without the website history (under a minute)"
         & ".venv\Scripts\dpdp-guard.exe" demo seed --reset --no-website
     } else {
-        Step "Loading fresh demo data: 12 scans, 6 of them in a browser (about 2-5 minutes; add -SkipWebsite for under a minute)"
+        Step "Loading fresh demo data: 14 scans, 6 of them in a browser (about 2-5 minutes; add -SkipWebsite for under a minute)"
         & ".venv\Scripts\dpdp-guard.exe" demo seed --reset
     }
     if ($LASTEXITCODE -ne 0) { Fail "demo seed failed. Paste the output to Claude." }

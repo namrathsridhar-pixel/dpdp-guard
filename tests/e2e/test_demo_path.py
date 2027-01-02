@@ -90,17 +90,26 @@ class Person:
 
 
 @pytest.mark.parametrize("width", [1360, 390], ids=["computer", "phone"])
-def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width):
+@pytest.mark.parametrize("story", ["scenario", "school"])
+def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width, story):
+    """Two stories: a scenario that fills the records itself, and the seeded school, which keeps its own records while
+    "Load demo database" adds a database (docs/user/demo-script.md)."""
     from playwright.sync_api import sync_playwright
 
     url, ids, storage = site
+    if story == "school":
+        from dpdp_guard import demo
+
+        demo.seed_records(storage, lambda line: None)
+        who = {u["sub"]: u["id"] for u in storage.list_users()}
+        ids = {"officer": who["demo-dpo"], "team": who["demo-eng"], "admin": who["demo-admin"]}
     with sync_playwright() as p:
         b = p.chromium.launch()
         priya, ravi = Person(b, url, ids["officer"], width), Person(b, url, ids["team"], width)
 
         # 1, 2: the first page, and a quick check of a website that stays apart from the organisation
         first = priya.look("/")
-        assert "Quick check" in first and "My organisation" in first
+        assert "Quick check" in first and ("My organisation" if story == "scenario" else "Vidya Online Academy") in first
         priya.look("/quick?kind=website")
         priya.page.fill("#url", f"{url}/demo-site/before/")
         priya.page.locator("form[action='/quick'] button.btn-primary").click()
@@ -108,8 +117,13 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width):
         assert "/quick/" in priya.page.url and "before people choose" in priya.look()
 
         # the made-up organisation
-        r = priya.page.request.post(f"{url}/demo/scenario", form={"scenario": "negative"})
-        assert r.ok
+        if story == "scenario":
+            assert priya.page.request.post(f"{url}/demo/scenario", form={"scenario": "negative"}).ok
+        else:
+            asha = Person(b, url, ids["admin"], width)
+            asha.look("/systems/new?kind=database")
+            asha.press("Load demo database: with problems")
+            asha.page.wait_for_selector("#demo-ok:not([hidden])", timeout=60_000)
 
         # 3: home says where it stands and what comes next
         home = priya.look("/home")
@@ -126,15 +140,21 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width):
         priya.page.wait_for_function("n => +document.querySelector('#duties .pf-n b').innerText !== n", arg=before)
         assert 0 < count() <= 62
 
-        # 5: the register. The older entries of the demo became activities that wait for a look: one click shows them
-        assert "They count as before" in priya.look("/records/register")
-        priya.page.get_by_role("link", name="Look at them").click()
-        register = priya.look()
-        assert "Course updates" in register or "Enrol" in register, register
+        # 5: the register. The older entries of a scenario became activities that wait for a look: one click shows them
+        register = priya.look("/records/register")
+        if story == "scenario":
+            assert "They count as before" in register
+            priya.page.get_by_role("link", name="Look at them").click()
+            register = priya.look()
+            assert "Course updates" in register or "Enrol" in register, register
+        else:
+            assert "Issue certificates" in register and "How long is missing" in register
+            assert "Contract ends in 20 days" in priya.look("/records/vendors")
 
         # 6: what the scan is compared with, then the scan of the demo database
-        src = next(s for s in storage.list_sources() if s["kind"] == "database" and s["enabled"])
-        assert "compared with" in ravi.look(f"/systems/{src['id']}")
+        src = next(s for s in storage.list_sources() if s["kind"] == "database" and "scenario-" in s["target"])
+        assert "compared with" in (ravi if story == "scenario" else priya).look(f"/systems/{src['id']}")
+        ravi.look(f"/systems/{src['id']}")
         ravi.press("Scan now")
         ravi.until(rf"/systems/{src['id']}")
 
@@ -148,7 +168,7 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width):
         assert "full Aadhaar numbers" in issue and "What should be there" in issue and "Why" in issue
 
         # 8: the privacy officer gives it to a member of the team
-        priya.page.select_option("#f-who", label="Ravi")
+        priya.page.select_option("#f-who", value=ids["team"])
         priya.press("Assign")
         assert PLACE in ravi.look("/issues?show=mine")
 
