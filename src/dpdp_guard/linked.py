@@ -158,9 +158,14 @@ def _behind(x: dict, group: list[dict], answers: dict) -> set[str]:
 
 
 def settle(out: list[dict], org: str, may_see=lambda sid: True) -> None:
-    """Look at the whole product before something counts as missing. Changes the open issues of the kind "not found in the
-    whole code" in place. may_see: a system that this person may not see is not named."""
-    asked = [i for i in out if i["life"] in OPEN and i["lead"] in WHAT and i["place"] == i["lead"] and i["source_id"]]
+    """Look at the whole product before something counts as missing. Changes the open issues of the kind "not found" in
+    place. Such an issue may name a file with a hint, for example the word "consent" on a page; it is no problem at this
+    place. may_see: a system that this person may not see is not named."""
+    from . import findings
+
+    said_so = {rid: (findings.words()["rules"].get(rid) or {}).get("gap") for rid in WHAT}
+    missing = lambda i: i["place"] == i["lead"] or i["title"] == said_so[i["lead"]]  # noqa: E731
+    asked = [i for i in out if i["life"] in OPEN and i["lead"] in WHAT and i["source_id"] and missing(i)]
     if not asked:
         return
     groups, answers = products(org), said(org)
@@ -170,6 +175,8 @@ def settle(out: list[dict], org: str, may_see=lambda sid: True) -> None:
         me = next((x for x in group if x["id"] == i["source_id"]), None)
         if not me or not (j := judge(i["lead"], me, group, answers)):
             continue
+        if j["how"] == "once" and i["place"] != i["lead"]:
+            continue  # the file with the hint is known only here
         what = WHAT[i["lead"]]
         seen = [x for x in j["by"] if may_see(x["id"])]
         name = " and ".join(x["name"] for x in seen) or "another system of this product"
