@@ -46,7 +46,7 @@ def test_the_menu_of_one_person_on_their_own_computer(owner):
     c, _ = owner
     html = c.get("/home").text
     five = ["1Set up", "2Record", "3Scan", "4Fix", "5Prove"]
-    assert menu(html) == ["Home", *five, "Requests and breaches", "Audit log", "Quick check"]
+    assert menu(html) == ["Home", *five, "Requests and breaches", "Allowed servers", "Audit log", "Quick check"]
     for gone in ("/products", "/what-we-check", "/how-we-test", "/glossary", "/admin/users"):
         assert f'href="{gone}"' not in html, gone
 

@@ -26,7 +26,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from . import scenarios
+from . import childenv, scenarios
 
 log = logging.getLogger("dpdp_guard")
 READER = "academy_reader"
@@ -178,7 +178,7 @@ def folder() -> Path:
 
 def _call(program: str, *args, timeout=120) -> int:
     """Run initdb or pg_ctl quietly. No pipes: the server would inherit them and the call would never end."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    env = childenv.plain()
     extra = {"creationflags": 0x08000200} if os.name == "nt" else {}  # no window; its own Ctrl+C group
     quiet = subprocess.DEVNULL
     cmd = [str(tools() / program), *map(str, args)]

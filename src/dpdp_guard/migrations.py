@@ -16,6 +16,11 @@ from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
+from . import auditlog
+
+INSIDE_SITES = """CREATE TABLE IF NOT EXISTS inside_sites(
+  id INTEGER PRIMARY KEY, org_id TEXT, host TEXT, port INTEGER, reason TEXT, until TEXT,
+  added_by TEXT, added_by_id TEXT, added_at REAL, UNIQUE(org_id, host, port))"""  # inside.py
 KEPT = 3  # copies made before a change
 
 
@@ -81,6 +86,25 @@ def _whose_number(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE issue_notes ADD COLUMN about TEXT")
 
 
+def _end_date(c: sqlite3.Connection) -> None:
+    """A consultant gets a last day. Empty for everybody who is there already."""
+    for table in ("users", "invitations"):
+        if "ends_on" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN ends_on TEXT DEFAULT ''")
+
+
+def _who_it_was(c: sqlite3.Connection) -> None:
+    """The ID of the person beside the name: a name can change, or belong to two people. Old rows keep only the name."""
+    for table, columns in {
+        "evidence": ("created_by_id TEXT DEFAULT ''", "reviewed_by_id TEXT DEFAULT ''", "alone INTEGER DEFAULT 0"),
+        "outbox": ("requested_by_id TEXT DEFAULT ''", "approved_by_id TEXT DEFAULT ''", "alone INTEGER DEFAULT 0"),
+    }.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        for column in columns:
+            if column.split()[0] not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+
+
 def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
     def step(c: sqlite3.Connection) -> None:
         for sql in statements:
@@ -113,6 +137,10 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
         _all_of("""CREATE TABLE IF NOT EXISTS product_links(
   org_id TEXT, caller TEXT, other TEXT, state TEXT, said_by TEXT, said_at REAL, PRIMARY KEY(org_id, caller, other))"""),
     ),
+    ("People can have a last day", _end_date),
+    ("Who handed in a document or a ticket, by ID", _who_it_was),
+    ("The lines of the audit log are numbered and sealed", auditlog.start),
+    ("Internal websites that an Admin allowed", _all_of(INSIDE_SITES)),
 ]
 
 

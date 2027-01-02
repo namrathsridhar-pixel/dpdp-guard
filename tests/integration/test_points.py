@@ -57,10 +57,14 @@ def test_local_login_role_picker(tmp_path, monkeypatch):
     r = c.get("/systems/new", headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert "Choose a role" in c.get("/login").text
-    c.post("/login/local", data={"role": "viewer"})
+    c.post("/login/local", data={"role": "team_member"})
     home = c.get("/systems/new").text
-    assert 'id="scanform"' not in home and "Viewer" in home
-    assert c.post("/scan", data={"mode": "website", "site_url": "example.in"}).status_code == 403
+    assert 'id="scanform"' not in home and "Team member" in home
+    for form in (
+        {"mode": "website", "site_url": "example.in"},
+        {"mode": "repo", "repo_url": "https://github.com/example/x"},
+    ):
+        assert c.post("/scan", data={**form, "scan_type": "org"}).status_code == 403  # only a quick check is theirs
     c.get("/logout")
     c.post("/login/local", data={"role": "admin"})
     assert 'id="scanform"' in c.get("/systems/new").text

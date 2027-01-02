@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from . import file_source, modes, places, places_files, record, result, storage
+from . import auth, file_source, modes, places, places_files, record, result, storage
 
 router = APIRouter()
 AGAIN_SECONDS = 45
@@ -28,7 +28,10 @@ def _open(request: Request, scan_id: str, perm: str = ""):
     """(user, scan, reviewed report) for a finished scan of this organisation that the person may see."""
     from . import app
 
-    user = app._need(request, perm) if perm else app._user(request)
+    user = app._user(request)
+    row = storage.get_scan(scan_id)
+    if perm and not (row and row.get("source_id") and auth.can_source(user, perm, row["source_id"])):
+        app._need(request, perm)
     row = app._done(scan_id, request)
     if perm and row.get("org_id", "default") != (user or {}).get("org_id", "default"):
         raise HTTPException(404, "Scan not found")

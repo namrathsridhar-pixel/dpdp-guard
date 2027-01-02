@@ -55,7 +55,10 @@ def take(key, scan_id):
 def phase(row):
     """Phase of a scan row for the progress page (Discovering, Inspecting, Evaluating, Completed, Failed...)."""
     if row["status"] == "error":
-        return "Interrupted" if (row.get("error") or "").startswith("Interrupted") else "Failed"
+        said = row.get("error") or ""
+        return (
+            "Interrupted" if said.startswith("Interrupted") else "Stopped" if said.startswith("Stopped") else "Failed"
+        )
     if row["status"] == "done":
         return {"partial": "Partial", "failed": "Failed", "cancelled": "Cancelled"}.get(
             ((row.get("report") or {}).get("meta") or {}).get("run_state"), "Completed"

@@ -266,7 +266,8 @@ def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict]
         see = {
             "r": r,
             "row": row,
-            "fix_rows": auth.can(u, "rows.view") and bool(storage.locators_get(row["id"])[0]),
+            "fix_rows": auth.can_source(u, "rows.view", row.get("source_id") or "")
+            and bool(storage.locators_get(row["id"])[0]),
             "earlier": earlier,
             "n": issues.count(mine),
             "rows": mine[:PAGE] if tab == "issues" else [],
@@ -299,6 +300,7 @@ def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict]
     return deps.page(
         request,
         "system.html",
+        here=s["id"] if s else (row or {}).get("source_id") or "",
         s=s,
         title=s["name"] if s else dashboard.name(row),
         kind=kind,

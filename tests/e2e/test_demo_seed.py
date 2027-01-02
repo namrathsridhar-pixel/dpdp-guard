@@ -58,7 +58,7 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
         "Meera Iyer",
     }
     roles = {r for u in storage.list_users() for r in u["roles"]}
-    assert {"admin", "compliance_manager", "engineering_manager", "contributor", "viewer"} <= roles
+    assert roles == {"admin", "compliance_manager", "team_member", "viewer"}
     # v3: the register and policy start empty; "Load demo data" on each page fills the Academy values
     assert storage.register_rows() == [] and set(storage.policy_get()) == {"_meta"}
     assert c.post("/register/demo", follow_redirects=False).status_code == 303
@@ -137,7 +137,7 @@ def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
     assert any(f"/scan/{sid}" in home for sid in shared)
     for sid in shared:
         page = whole(c, sid)
-        assert "Shared with viewers. They can read it and change nothing." in page and "Share with viewers" not in page
+        assert "Shared for reading." in page and "Share for reading" not in page
         assert c.post(f"/scan/{sid}/rescan").status_code == 403
 
 

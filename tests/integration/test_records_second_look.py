@@ -572,7 +572,8 @@ def test_7_an_address_inside_a_network_is_refused(link):
 
 @pytest.mark.parametrize("to", ["http://127.0.0.1:{port}/inside", "http://10.0.0.5/", "http://169.254.169.254/latest"])
 def test_7_a_public_page_that_leads_inside_is_refused(to, monkeypatch):
-    """A page on this computer stands for the public one: only its name counts as public here."""
+    """A page on this computer stands for the public one: only its name counts as public here, also for the guard of the
+    browser, which looks at every connection."""
     import http.server
     import threading
 
@@ -596,14 +597,8 @@ def test_7_a_public_page_that_leads_inside_is_refused(to, monkeypatch):
     try:
         was = website._is_public
         monkeypatch.setattr(website, "_is_public", lambda h: h == "public.localtest.example" or was(h))
-        import socket
-
-        real = socket.getaddrinfo
-        monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda h, *a, **k: real("127.0.0.1" if h == "public.localtest.example" else h, *a, **k),
-        )
+        here = {"public.localtest.example": ("127.0.0.1", server.server_port)}
+        monkeypatch.setattr(website, "_maps", lambda demo: here)
         for name in ("http_proxy", "HTTP_PROXY"):
             monkeypatch.delenv(name, raising=False)
         got = notices.read_link(f"http://public.localtest.example:{server.server_port}/privacy")

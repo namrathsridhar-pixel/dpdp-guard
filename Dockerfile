@@ -13,5 +13,10 @@ COPY rulepack ./rulepack
 RUN pip install --no-cache-dir . "playwright==1.49.0"
 ENV DPDP_RULEPACK=/app/rulepack DPDP_DB=/data/dpdp-guard.db PORT=8000
 EXPOSE 8000
-RUN mkdir -p /data && chmod 777 /data
+# The app runs as an ordinary user, never as root: the pages and repositories that are scanned come from other people.
+# docker-start.sh gives /data to that user and then drops its own rights.
+COPY docker-start.sh /usr/local/bin/docker-start.sh
+RUN mkdir -p /data /home/guard && chown 1000:1000 /data /home/guard && chmod 700 /data && chmod 755 /usr/local/bin/docker-start.sh
+ENV HOME=/home/guard
+ENTRYPOINT ["docker-start.sh"]
 CMD ["sh", "-c", "uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]

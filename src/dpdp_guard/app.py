@@ -39,6 +39,7 @@ from . import (
     points,
     record,
     rulepack,
+    scanproc,
     storage,
     vault,
 )
@@ -72,8 +73,11 @@ from .web.targets import (  # noqa: F401
 
 @asynccontextmanager
 async def _life(_app):
+    from . import signin
     from .quick import check
 
+    signin.at_start()  # the code for the first Admin, in the log
+    scanproc.clear_old()
     storage.stopped_by_restart()  # only the app runs scans: the command line beside it stops nothing
     end = check.every_hour()  # results of quick checks are deleted after 30 days
     yield
@@ -92,7 +96,7 @@ HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
 def allowed_db_hosts() -> set[str]:
-    """Hosts from DPDP_DB_ALLOWED_HOSTS, those allowed on the Database hosts page and, for a single user on their own
+    """Hosts from DPDP_DB_ALLOWED_HOSTS, those on the page Allowed servers and, for a single user on their own
     computer, that computer. Any other server still has to be allowed once."""
     own = {"127.0.0.1", "localhost"} if SINGLE_USER else set()
     return DB_ALLOWED_HOSTS | own | {h["host"] for h in storage.list_db_hosts()}
@@ -135,7 +139,7 @@ RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-PUBLIC = {"/healthz", "/login", "/login/sso", "/login/local", "/auth/callback", "/logout"}
+PUBLIC = {"/healthz", "/login", "/login/code", "/login/sso", "/login/local", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
@@ -176,6 +180,8 @@ env.globals["demo_databases"] = lambda: _demo_databases_on()  # the two made-up 
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+# a report is shared for reading only where somebody still has the older role Viewer
+env.globals["has_viewers"] = lambda: any(auth.VIEWER in u["roles"] for u in storage.list_users())
 env.globals["organisation"] = lambda request: deps.organisation(request)  # the five steps, for the menu
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
@@ -248,6 +254,10 @@ async def authenticate(request: Request, call_next):
 
 async def _authenticate(request: Request, call_next):
     path = request.url.path
+    if here := request.scope.get("server"):  # our own door: no scan may knock on it
+        from . import inside
+
+        inside.OWN_PORTS.add(here[1])
     if hidden_page(path):
         return Response("Not Found", status_code=404)
     if _demo_on() and (path.startswith("/demo-site/") or path in ("/analytics.js", "/en_US/fbevents.js")):
@@ -260,12 +270,10 @@ async def _authenticate(request: Request, call_next):
             user = storage.get_user(request.session["uid"])
             if not user or user["status"] != "active":
                 request.session.clear()
-                return Response(
-                    "Your access to DPDP Guard has been suspended or removed. Ask an Admin.", status_code=403
-                )
+                return Response("Your access to DPDP Guard is suspended or has ended. Ask an Admin.", status_code=403)
         if not user and path not in PUBLIC:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
-                request.session["next"] = str(request.url.path)
+                request.session["next"] = request.url.path + (f"?{request.url.query}" if request.url.query else "")
                 return RedirectResponse("/login", status_code=303)
             return Response("Sign in required", status_code=401)
         request.state.user = user
@@ -293,7 +301,7 @@ async def _authenticate(request: Request, call_next):
         request.state.user = (
             {**auth.local_user("Local demo"), "persona": True, "full_demo": True}
             if persona == "full" and not DEMO_ROLES
-            else auth.persona_user(persona)
+            else _demo_person(persona)
             if persona in LOCAL_ROLES
             else None
         )
@@ -303,7 +311,6 @@ async def _authenticate(request: Request, call_next):
 
 
 if AUTH_MODE == "oidc":
-    from authlib.integrations.starlette_client import OAuth
     from starlette.middleware.sessions import SessionMiddleware
 
     app.add_middleware(
@@ -313,60 +320,9 @@ if AUTH_MODE == "oidc":
         https_only=os.environ.get("DPDP_SESSION_HTTPS_ONLY", "1") == "1",
         max_age=8 * 3600,
     )
-    OAUTH = OAuth()
-    OAUTH.register(
-        "idp",
-        server_metadata_url=os.environ["DPDP_OIDC_ISSUER"].rstrip("/") + "/.well-known/openid-configuration",
-        client_id=os.environ["DPDP_OIDC_CLIENT_ID"],
-        client_secret=os.environ["DPDP_OIDC_CLIENT_SECRET"],
-        client_kwargs={"scope": "openid email profile"},
-    )
+    from . import signin
 
-    @app.get("/login", response_class=HTMLResponse)
-    def login(request: Request):
-        return HTMLResponse(
-            env.get_template("login.html").render(
-                mode="oidc",
-                roles={k: auth.ROLES[k] for k in auth.ONBOARDING},
-                personas=auth.PERSONAS,
-                idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO"),
-            )
-        )
-
-    @app.get("/login/sso")
-    async def login_sso(request: Request):
-        return await OAUTH.idp.authorize_redirect(request, str(request.url_for("auth_callback")))
-
-    @app.get("/auth/callback", name="auth_callback")
-    async def auth_callback(request: Request):
-        tok = await OAUTH.idp.authorize_access_token(request)
-        claims = dict(tok.get("userinfo") or {})
-        try:  # Keycloak puts realm roles in the access token; verify it against the provider's keys
-            from authlib.jose import JsonWebKey
-            from authlib.jose import jwt as _jwt
-
-            keys = JsonWebKey.import_key_set(await OAUTH.idp.fetch_jwk_set())
-            at = _jwt.decode(tok["access_token"], keys)
-            at.validate()
-            claims = {**dict(at), **claims}
-        except Exception:
-            pass  # fall back to roles in the ID token / userinfo
-        ident = auth.user_from_claims(claims)
-        if not ident.get("sub"):
-            return Response("The identity provider did not return a subject.", status_code=403)
-        try:
-            user, how = storage.sign_in(ident["sub"], ident.get("email"), ident["name"], ident["roles"])
-        except storage.AccessError as e:
-            return Response(str(e), status_code=403)
-        request.session.clear()
-        request.session["uid"] = user["id"]
-        storage.audit(user["name"], "login", user.get("email") or "", ",".join(user["roles"]))
-        return RedirectResponse(request.session.pop("next", "/"), status_code=303)
-
-    @app.get("/logout")
-    def logout(request: Request):
-        request.session.clear()
-        return RedirectResponse("/", status_code=303)
+    signin.install(app, env)
 
 
 if LOCAL_LOGIN:
@@ -414,6 +370,13 @@ if SINGLE_USER:
         return RedirectResponse("/", status_code=303)
 
 
+def _demo_person(role: str) -> dict:
+    """Who a role of the demo is: the made-up person of `demo seed`, or the role alone when there is no seed."""
+    sub = auth.DEMO_PEOPLE.get(role)
+    there = next((u for u in storage.list_users() if u["sub"] == sub and role in u["roles"]), None) if sub else None
+    return {**there, "persona": True} if there else auth.persona_user(role)
+
+
 def _user(request: Request) -> dict:
     """The person behind a request. Without one: somebody with no rights, never an administrator."""
     return getattr(request.state, "user", None) or {**auth.local_user("anonymous"), "roles": [], "single_user": False}
@@ -434,18 +397,25 @@ def _need(request: Request, perm: str) -> dict:
     return u
 
 
-def page(request: Request, name: str, **ctx) -> HTMLResponse:
+def page(request: Request, name: str, here: str | None = None, **ctx) -> HTMLResponse:
+    """here: the system that the page is about. Then can() also knows what was shared with this person for it."""
     u, status = _user(request), ctx.pop("status_code", 200)
     return HTMLResponse(
         env.get_template(name).render(
             user=u,
-            can=lambda p: auth.can(u, p),
+            can=lambda p: auth.can_source(u, p, here) if here else auth.can(u, p),
             auth_mode=AUTH_MODE,
             role_names=auth.ROLES,
             **{"request": request, **ctx},
         ),
         status_code=status,
     )
+
+
+def _who_asks(request: Request) -> str:
+    """Whose scans are counted: a person who signed in, else the address. Behind a proxy all people share one address."""
+    user = getattr(request.state, "user", None) or {}
+    return "user:" + user["id"] if user.get("id") else request.client.host if request.client else "?"
 
 
 def _rate_limited(ip: str) -> bool:
@@ -475,7 +445,7 @@ def db_url_error(url: str) -> str | None:
         return f"The host {u.host or '(none)'} is not on the allowed list. " + (
             "Allow it once with the link below the host."
             if SINGLE_USER
-            else "An Admin or Engineer can allow it on the Database hosts page."
+            else "An Admin can allow it under Allowed servers."
         )
     return None
 
@@ -601,7 +571,7 @@ def _five_points(user, url: str, how: dict):
             "detail": err
             if not new
             else f"{host} is not on the list of allowed servers yet. We have not contacted it."
-            + ("" if may else " Ask an Admin or Engineer to allow it.")
+            + ("" if may else " Ask an Admin to allow it.")
         }
         return JSONResponse(said | ({"host": host, "may_allow": may} if new else {}), 400)
     return connect.test(url, how)
@@ -654,6 +624,15 @@ def test_source_connection(request: Request, sid: str):
     return _five_points(user, url, line.of(src["settings"]))
 
 
+def _scan_it(stop, **given) -> dict:
+    """In a process of its own, or inside the app when DPDP_SCAN_PROCESS=0."""
+    if scanproc.wanted():
+        return scanproc.run(stop, **given)
+    if stop.is_set():
+        raise scanproc.Ended(scanproc.STOPPED)
+    return run_scan(**given, stop=stop)
+
+
 def _work(
     scan_id,
     repo_url,
@@ -671,6 +650,16 @@ def _work(
 
     row = storage.get_scan(scan_id) or {}
     mode = mode or row.get("scan_mode") or None
+    if site_url:  # the list of an Admin decides at the start of each scan, and never for a quick check
+        from . import inside
+
+        site_settings = {k: v for k, v in (site_settings or {}).items() if k != "inside"}
+        if row.get("scan_type") != "public" and (
+            allowed := inside.for_website(site_url, row.get("org_id") or "default")
+        ):
+            site_settings["inside"] = allowed
+            at = f"{allowed['host']}:{allowed['port']}"
+            storage.audit(row.get("initiator") or "", "inside.scanned", at, scan_id)
     if db_policy is None and row.get("scan_type") != "public":
         db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
     if site_url and own_source(row):  # the notice is compared with the contacts in the records, while it is read
@@ -686,14 +675,14 @@ def _work(
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
         with read_alone():  # no file may hold up the scan
-            report = run_scan(
-                repo_url,
-                token,
-                site_url,
+            report = _scan_it(
+                stop,
+                repo_url=repo_url,
+                token=token,
+                site_url=site_url,
                 scan_id=scan_id,
                 allow_local=local,
                 db_url=db_url,
-                stop=stop,
                 site_settings=site_settings,
                 db_policy=db_policy,
                 found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
@@ -756,11 +745,14 @@ def _work(
         )
         record.save(scan_id, report)
         storage.scan_places_save(scan_id, issues.locations(report))
+    except scanproc.Ended as e:
+        storage.update_scan(scan_id, status="error", error=str(e))
     except Exception as e:  # never leak token or database password
         import logging
 
-        logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, type(e).__name__)
-        msg = f"Scan could not finish ({type(e).__name__}). Retry or check the scanner configuration."
+        kind = getattr(e, "kind", type(e).__name__)
+        logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, kind)
+        msg = f"Scan could not finish ({kind}). Retry or check the scanner configuration."
         storage.update_scan(scan_id, status="error", error=msg)
     finally:
         STOPS.pop(scan_id, None)
@@ -1170,7 +1162,7 @@ def start(
         if errors:
             keep["source_name"] = source_name
             return _home(request, keep, errors, 400)
-        if _rate_limited(request.client.host if request.client else "?"):
+        if _rate_limited(_who_asks(request)):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
         from .scanners.database import safe_label
 
@@ -1203,7 +1195,9 @@ def start(
     errors = {}
     if mode in ("website", "both"):
         errors["site_url"] = (
-            website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
+            website_url_error(site_url, ours=scan_type == "org")
+            if site_url
+            else "Enter the website address, for example example.com"
         )
     if mode in ("repo", "both"):
         errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the link of the repository"
@@ -1281,7 +1275,7 @@ def start(
         return _launch_saved(user, src, scan_mode, idem, off)
     elif scan_type == "org":
         _need(request, "source.manage")
-    if _rate_limited(request.client.host if request.client else "?"):
+    if _rate_limited(_who_asks(request)):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
     dup = storage.running_scan("", label)
@@ -1377,7 +1371,7 @@ def _start_files(request: Request, user: dict, form, upload):
             return _launch_saved(user, src, mode, idem, off)
     if errors:
         return _home(request, keep, errors, 400)
-    if _rate_limited(request.client.host if request.client else "?"):
+    if _rate_limited(_who_asks(request)):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     scan_id = _one_time_files(user, mode, off, folder, upload, idem=idem)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
@@ -1495,7 +1489,7 @@ def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name:
 
 def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
     """Save a target typed in New scan as a data source ("Owned by our organisation"). Returns (source, errors)."""
-    _need(request, "source.manage")  # the tick box is shown only to Admins and Engineers
+    _need(request, "source.manage")  # the tick box is shown only to who may connect systems
     form = dict(form)
     form["name"] = (form.get("name") or "").strip() or _typed_name(kind, form)
     secret_given = bool(form.get("secret"))
@@ -1644,7 +1638,8 @@ def finding(request: Request, scan_id: str, rule_id: str):
 
 def _rows_to_fix(user, scan_id: str) -> dict:
     """The row locators of a scan for people who fix data: {"by": {"table.column": item}, "until": date}."""
-    rows, until = storage.locators_get(scan_id) if auth.can(user, "rows.view") else ([], None)
+    sid = (storage.get_scan(scan_id) or {}).get("source_id") or ""
+    rows, until = storage.locators_get(scan_id) if auth.can_source(user, "rows.view", sid) else ([], None)
     if not rows:
         return {}
     by = {f"{x['table']}.{x['column']}": x for x in rows if x["check"] != "DB-CON-001"}
@@ -1905,11 +1900,12 @@ def stop_scan(request: Request, scan_id: str):
     _scan(request, scan_id)
     if not (auth.can(_user(request), "scan.run") or auth.can(_user(request), "scan.public_check")):
         raise HTTPException(403, "Your role does not allow this (scan.run)")
-    """Stop button: the database scanner finishes the table it is on and stops; the report is marked incomplete."""
-    ev = STOPS.get(scan_id)
-    if ev:
-        ev.set()
-    return {"stopping": bool(ev)}
+    """Stop button. A database or a folder finishes what it reads, and its result says what is missing. Every other scan, and
+    one that still waits, ends at once and leaves nothing."""
+    if (storage.get_scan(scan_id) or {}).get("status") != "running":
+        return {"stopping": False}
+    STOPS.setdefault(scan_id, threading.Event()).set()
+    return {"stopping": True}
 
 
 @app.post("/scan/{scan_id}/exclude")
@@ -1931,9 +1927,12 @@ def _download(data, media, name):
 
 
 def _may_take(request: Request, scan_id: str, permission: str) -> None:
-    """A download needs its permission, except the result of one's own quick check: nobody else has it."""
-    row = storage.get_scan(scan_id)
-    if not (row and row.get("scan_type") == "public" and auth.can_view_scan(_user(request), row)):
+    """A download needs its permission, except the result of one's own quick check: nobody else has it. What was shared
+    for this system counts too."""
+    row, u = storage.get_scan(scan_id), _user(request)
+    if row and row.get("scan_type") == "public" and auth.can_view_scan(u, row):
+        return
+    if not (row and row.get("source_id") and auth.can_source(u, permission, row["source_id"])):
         _need(request, permission)
 
 
@@ -1980,8 +1979,8 @@ def fix_list_csv(request: Request, scan_id: str):
     from . import datatypes, places_files
     from .report import ui_rule_of
 
-    user = _need(request, "rows.view")
-    r = _done(scan_id, request)["report"]
+    _may_take(request, scan_id, "rows.view")
+    user, r = _user(request), _done(scan_id, request)["report"]
     rows, _until = storage.locators_get(scan_id)
     if not rows:
         raise HTTPException(
@@ -2028,7 +2027,7 @@ def findings_csv(request: Request, scan_id: str):
 
     from . import places_files, vocab
 
-    _need(request, "report.pdf")
+    _may_take(request, scan_id, "report.pdf")
     r = _reviewed(_done(scan_id, request))
     P = points.compute(r, r.get("assessment"))
     places_files.reword(r, P)
@@ -2158,6 +2157,7 @@ def evidence_pack(request: Request, scan_id: str):
         "assessment.json": json.dumps(a, indent=2, default=list).encode(),
     }
     ours = r["meta"].get("scan_type") != "public"  # the pack of a quick check holds nothing of the organisation
+    log = storage.audit_check() if ours else {}
     if ours:
         files["profile.json"] = json.dumps(storage.get_profile(), indent=2, default=str).encode()
         files["audit.json"] = json.dumps(storage.audit_log(5000), indent=2, default=str).encode()
@@ -2171,6 +2171,8 @@ def evidence_pack(request: Request, scan_id: str):
             "rulepack_version": r.get("rulepack_version"),
             "targets": {k: v for k, v in r["meta"].items() if k in ("repo_url", "site_url", "db_label")},
             "exported_by": user["name"],
+            # the last line of the audit log: with an older pack a log that was written anew can be told from this one
+            **({"audit_last": {k: log[k] for k in ("last", "seal", "ok")}} if ours else {}),
         },
     )
     storage.audit(user["name"], "pack.export", scan_id, f"{len(files)} files")
@@ -2529,7 +2531,9 @@ async def case_ticket(request: Request, cid: str):
         "due_at": cs.get("due_at"),
         "reference": cs["data"].get("reference"),
     }
-    storage.add_outbox(cid, "ticket", payload, user["name"], user.get("org_id", "default"))
+    from . import issues
+
+    storage.add_outbox(cid, "ticket", payload, user["name"], user.get("org_id", "default"), issues.member_id(user))
     return RedirectResponse(f"/requests/{cid}#outbox", status_code=303)
 
 
@@ -2540,10 +2544,14 @@ async def outbox_decide(request: Request, oid: str):
     ob = storage.get_outbox(oid)
     if not ob or ob["status"] != "pending" or not storage.get_case(ob["case_id"], user.get("org_id", "default")):
         raise HTTPException(404, "Pending action not found")
-    if AUTH_MODE == "oidc" and ob["requested_by"] == user["name"]:
-        raise HTTPException(403, "Someone other than the requester must approve")
+    from . import issues
+
+    if issues.needs_another(user, ob.get("requested_by_id"), ob["requested_by"]):
+        raise HTTPException(403, "You asked for this. Another person must approve it.")
+    by = {"approved_by": user["name"], "approved_by_id": issues.member_id(user), "approved_at": time.time()}
+    by["alone"] = int(issues.same_person(user, ob.get("requested_by_id"), ob["requested_by"]))
     if form.get("decision") == "reject":
-        storage.set_outbox(oid, status="rejected", approved_by=user["name"], approved_at=time.time())
+        storage.set_outbox(oid, status="rejected", **by)
         storage.case_event(ob["case_id"], user["name"], "action.rejected", ob["payload"]["summary"])
         return RedirectResponse(f"/requests/{ob['case_id']}#outbox", status_code=303)
     url = os.environ.get("DPDP_TICKET_WEBHOOK_URL", "")
@@ -2556,7 +2564,7 @@ async def outbox_decide(request: Request, oid: str):
         result, status = f"HTTP {res.status_code}", "sent" if res.is_success else "failed"
     except Exception as e:
         result, status = type(e).__name__, "failed"
-    storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
+    storage.set_outbox(oid, status=status, **by, result=result)
     storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
     return RedirectResponse(f"/requests/{ob['case_id']}#outbox", status_code=303)
 
@@ -2635,7 +2643,7 @@ def _check_run(user, src):
     if not auth.can_source(user, _scan_perm(src["kind"]), src["id"]):
         raise RunRefused(f"You are not authorised to scan {src['name']}.")
     if not src["enabled"]:
-        raise RunRefused(f"{src['name']} is disabled. Ask an Admin or Engineer.", 409)
+        raise RunRefused(f"{src['name']} is switched off. Ask an Admin.", 409)
     if src["kind"] == "database" and not src["has_secret"] and src["settings"].get("db_kind") != "sqlite":
         raise RunRefused(f"{src['name']} has no saved password. Ask an Admin to add it.", 409)
 
@@ -2783,8 +2791,8 @@ def _source_from_form(form, can_secret):
     if kind == "website":
         target = (form.get("url") or "").strip()
         errors.update(
-            {"url": website_url_error(target)}
-            if target and website_url_error(target)
+            {"url": website_url_error(target, ours=True)}
+            if target and website_url_error(target, ours=True)
             else {}
             if target
             else {"url": "Enter the website address"}
@@ -2914,6 +2922,8 @@ async def source_create(request: Request):
 
 @app.get("/systems/servers", response_class=HTMLResponse)
 def db_settings(request: Request):
+    from . import inside
+
     hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
     for h in hosts + code:
         h["when"] = dates.day(h["added_at"])
@@ -2924,6 +2934,9 @@ def db_settings(request: Request):
         code_hosts=code,
         code_env=sorted(connections.public_servers() | connections._from_settings()),
         env_hosts=sorted(DB_ALLOWED_HOSTS),
+        inside_sites=inside.every(),
+        today=date.today().isoformat(),
+        inside_error=request.query_params.get("inside_error", "")[:200],
         error=request.query_params.get("error"),
     )
 
@@ -2998,11 +3011,11 @@ def source_enabled(request: Request, sid: str, enabled: int = Form(...)):
 
 
 @app.post("/sources/{sid}/grants")
-def source_grant(request: Request, sid: str, user_id: str = Form(...), role: str = Form(...)):
+def source_grant(request: Request, sid: str, user_id: str = Form(...), role: str = Form(auth.TEAM)):
     actor = _need(request, "source.grant")
     _src_or_404(sid)
-    if role not in (auth.CONTRIB, auth.EM) or not storage.get_user(user_id):
-        raise HTTPException(400, "Choose a member and Contributor or Engineer")
+    if role != auth.TEAM or not storage.get_user(user_id):
+        raise HTTPException(400, "Choose a person")
     if actor.get("id") and actor["id"] == user_id:
         raise HTTPException(403, "You cannot grant yourself access")
     storage.grant_on_source(user_id, role, sid, actor)
@@ -3242,7 +3255,7 @@ def admin_users(request: Request):
     _need(request, "users.manage")
     users = storage.list_users()
     for u in users:
-        u["seen"] = dates.moment(u["last_seen"]) if u.get("last_seen") else "—"
+        u["seen"] = dates.moment(u["last_seen"]) if u.get("last_seen") else "Never"
     invs = storage.list_invitations()
     for i in invs:
         i["until"] = dates.day(i["expires_at"])
@@ -3251,6 +3264,12 @@ def admin_users(request: Request):
         "users.html",
         users=users,
         invitations=invs,
+        systems=storage.list_sources(),
+        shared=storage.systems_shared(),
+        offered=auth.ONBOARDING,
+        older=auth.OLDER,
+        about=auth.PERSONAS,
+        today=datetime.now(dates.INDIA).date().isoformat(),
         error=request.query_params.get("error", ""),
         single_user=AUTH_MODE != "oidc",
     )
@@ -3274,14 +3293,37 @@ def _admin_action(request: Request, fn):
 async def admin_invite(request: Request):
     actor = _need(request, "users.manage")
     form = await request.form()
-    return _admin_action(request, lambda: storage.invite(form.get("email", ""), _roles_from_form(form), actor))
+    return _admin_action(request, lambda: _invite(form, actor))
+
+
+def _invite(form, actor):
+    roles = [r for r in _roles_from_form(form) if r in auth.ONBOARDING]  # an older role is given to nobody new
+    return storage.invite(form.get("email", ""), roles, actor, ends_on=form.get("ends_on", ""))
+
+
+@app.post("/admin/users/{uid}/systems")
+async def admin_systems(request: Request, uid: str):
+    """Which systems a team member sees, and until when somebody may come in."""
+    actor = _need(request, "users.manage")
+    _need(request, "source.grant")
+    form = await request.form()
+
+    def save():
+        if not storage.get_user(uid):
+            raise storage.AccessError("No such user.")
+        storage.set_user_end(uid, form.get("ends_on", ""), actor)
+        storage.share_systems(uid, form.getlist("system"), actor)
+
+    return _admin_action(request, save)
 
 
 @app.post("/admin/users/{uid}/roles")
 async def admin_roles(request: Request, uid: str):
     actor = _need(request, "users.manage")
     form = await request.form()
-    return _admin_action(request, lambda: storage.set_user_roles(uid, _roles_from_form(form), actor))
+    have = set((storage.get_user(uid) or {}).get("roles") or ())
+    roles = [r for r in _roles_from_form(form) if r in auth.ONBOARDING or r in have]  # an older role may only stay
+    return _admin_action(request, lambda: storage.set_user_roles(uid, roles, actor))
 
 
 @app.post("/admin/users/{uid}/status")
@@ -3307,6 +3349,28 @@ def db_settings_add(request: Request, host: str = Form(""), note: str = Form("")
         return RedirectResponse("/systems/servers?error=host", status_code=303)
     storage.add_db_host(h, note.strip()[:200], user["name"])
     return RedirectResponse("/systems/servers", status_code=303)
+
+
+@app.post("/settings/inside")
+def inside_add(request: Request, address: str = Form(""), reason: str = Form(""), until: str = Form("")):
+    """An Admin allows one internal website for a time."""
+    from . import inside
+
+    user = _need(request, "settings.inside")
+    try:
+        inside.add(address, reason, until, user, user.get("org_id", "default"))
+    except inside.Refused as e:
+        return RedirectResponse("/systems/servers?" + urlencode({"inside_error": str(e)}) + "#inside", status_code=303)
+    return RedirectResponse("/systems/servers#inside", status_code=303)
+
+
+@app.post("/settings/inside/remove")
+def inside_remove(request: Request, n: int = Form(...)):
+    from . import inside
+
+    user = _need(request, "settings.inside")
+    inside.remove(n, user, user.get("org_id", "default"))
+    return RedirectResponse("/systems/servers#inside", status_code=303)
 
 
 @app.post("/settings/databases/remove")
@@ -3365,6 +3429,8 @@ def _sniff(data: bytes, declared: str) -> str | None:
 @app.post("/evidence/{oid}")
 async def evidence_add(request: Request, oid: str):
     import hashlib
+
+    from . import issues
 
     form = await request.form()
     kind = form.get("kind")
@@ -3430,12 +3496,14 @@ async def evidence_add(request: Request, oid: str):
         }
     else:
         raise HTTPException(400, "Unknown evidence type")
-    storage.add_evidence(rec, user["name"])
+    storage.add_evidence(rec, user["name"], issues.member_id(user))
     return RedirectResponse(back if "#" in back else back + "#evidence", status_code=303)
 
 
 @app.post("/evidence/{eid}/review")
 async def evidence_review(request: Request, eid: str):
+    from . import issues
+
     user = _need(request, "evidence.review")
     form = await request.form()
     ev = storage.get_evidence(eid)
@@ -3444,8 +3512,8 @@ async def evidence_review(request: Request, eid: str):
     decision = form.get("decision")
     if decision not in ("accepted", "rejected"):
         raise HTTPException(400, "Accept or reject")
-    if ev["created_by"] == user["name"] and decision == "accepted" and AUTH_MODE == "oidc":
-        raise HTTPException(403, "Someone other than the submitter must accept evidence")
+    if decision == "accepted" and issues.needs_another(user, ev.get("created_by_id"), ev["created_by"]):
+        raise HTTPException(403, "You handed this in. Another person must accept it.")
     ticks = [k.removeprefix("check__") for k in form.keys() if k.startswith("check__") and form[k] == "on"]
     note = (form.get("review_note") or "").strip()[:500]
     if decision == "accepted" and ev["kind"] == "document":
@@ -3457,7 +3525,9 @@ async def evidence_review(request: Request, eid: str):
             )
     if decision == "rejected" and len(note) < 5:
         raise HTTPException(400, "Say why the evidence is rejected")
-    storage.review_evidence(eid, decision, note + (f" [checked: {len(ticks)} items]" if ticks else ""), user["name"])
+    own = issues.same_person(user, ev.get("created_by_id"), ev["created_by"])
+    note += f" [checked: {len(ticks)} items]" if ticks else ""
+    storage.review_evidence(eid, decision, note, user["name"], issues.member_id(user), own)
     return RedirectResponse(_back(form) + "#evidence", status_code=303)
 
 
@@ -3499,7 +3569,7 @@ def audit_view(request: Request):
         # tooltip); every other target is shown as recorded
         facts = {t["key"]: t["title"] for t in topics.TOPICS} if r.get("action") == "policy.change" else {}
         r["shown"] = steps.get(t, t) if r.get("action") == "policy.save" else facts.get(t) or names.get(t, t)
-    return page(request, "audit.html", rows=rows)
+    return page(request, "audit.html", rows=rows, check=storage.audit_check())
 
 
 @app.get("/what-we-check", response_class=HTMLResponse)

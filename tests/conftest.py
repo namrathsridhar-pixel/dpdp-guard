@@ -7,7 +7,9 @@ import pytest
 from helpers import SECRET
 
 os.environ.setdefault("DPDP_LOCAL_LOGIN", "0")
-_AT_START = {"DPDP_LOCAL_LOGIN": os.environ["DPDP_LOCAL_LOGIN"]}
+# Scans run inside the test, so that it can put made-up parts into them. test_scan_process.py and the demo path use the process
+os.environ.setdefault("DPDP_SCAN_PROCESS", "0")
+_AT_START = {k: os.environ[k] for k in ("DPDP_LOCAL_LOGIN", "DPDP_SCAN_PROCESS")}
 
 
 @pytest.fixture(autouse=True)

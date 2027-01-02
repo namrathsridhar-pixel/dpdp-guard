@@ -107,10 +107,13 @@ WHO = {
     "POST /admin/users/invite": "users.manage",
     "POST /admin/users/{uid}/roles": "users.manage",
     "POST /admin/users/{uid}/status": "users.manage",
+    "POST /admin/users/{uid}/systems": "users.manage + source.grant",
     "POST /admin/invitations/{iid}/{action}": "users.manage",
     "GET /systems/servers": "member",
     "POST /settings/databases": "settings.databases",
     "POST /settings/databases/remove": "settings.databases",
+    "POST /settings/inside": "settings.inside",
+    "POST /settings/inside/remove": "settings.inside",
     "GET /profile": "register.view",
     "POST /profile": "profile.edit",
     "POST /profile/duties": "register.view",
@@ -195,6 +198,8 @@ WHO = {
     "GET /login": "anyone",
     "GET /login/sso": "anyone",
     "GET /auth/callback": "anyone",
+    "GET /login/code": "anyone",
+    "POST /login/code": "anyone",
     "GET /logout": "anyone",
 }
 

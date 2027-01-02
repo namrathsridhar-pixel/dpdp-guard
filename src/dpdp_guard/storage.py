@@ -8,9 +8,11 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
+from . import auditlog
 from .datatypes import TEXT
 
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
@@ -29,9 +31,13 @@ class _Lock:
         self._lock.acquire()
         self._holder = threading.get_ident()
 
-    def __exit__(self, *_):
-        self._holder = 0
-        self._lock.release()
+    def __exit__(self, broke_off, *_):
+        try:
+            if broke_off and _db is not None and _db.in_transaction:
+                _db.rollback()  # else the next save would write the first half of this one
+        finally:
+            self._holder = 0
+            self._lock.release()
 
 
 _lock = _Lock()  # every use of the shared connection
@@ -248,10 +254,12 @@ def _one(sql, args=()):
         return db().execute(sql, args).fetchone()
 
 
-def _exec(sql, args=()):
-    with _lock:
-        cur = db().execute(sql, args)
-        db().commit()
+def _exec(sql, args=(), said: tuple = ()):
+    """One change. said: (who, what, about what, more) for the audit log, in the same save: both are kept, or none."""
+    with together() as conn:
+        cur = conn.execute(sql, args)
+        if said:
+            auditlog.put(conn, *said)
         return cur
 
 
@@ -540,23 +548,26 @@ def log_step(scan_id, step, state):
 
 # ---------------- Organisation profile, evidence, audit (Steps 15, 16, 18) ----------------
 def audit(actor, action, target, detail=""):
-    """Append an entry to the audit log."""
-    _exec(
-        "INSERT INTO audit VALUES(?,?,?,?,?,'default')",
-        (time.time(), actor or "anonymous", action, target, detail[:500]),
-    )
+    """A line of the audit log about something that is saved nowhere else, for example a sign-in."""
+    with together() as conn:
+        auditlog.put(conn, actor, action, target, detail)
 
 
 def audit_put(conn, actor, action, target, detail=""):
-    """audit() inside together()."""
-    row = (time.time(), actor or "anonymous", action, target, detail[:500])
-    conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,'default')", row)
+    """A line of the audit log in the same save as the change."""
+    auditlog.put(conn, actor, action, target, detail)
+
+
+def audit_check() -> dict:
+    """Is every line of the audit log as it was written?"""
+    with _lock:
+        return auditlog.check(db())
 
 
 def audit_log(limit=200):
     """Most recent audit entries, newest first."""
     with _lock:
-        return [dict(r) for r in db().execute("SELECT * FROM audit ORDER BY at DESC LIMIT ?", (limit,)).fetchall()]
+        return [dict(r) for r in db().execute("SELECT * FROM audit ORDER BY no DESC LIMIT ?", (limit,)).fetchall()]
 
 
 def get_profile():
@@ -573,12 +584,15 @@ def answers():
 
 def set_answer(key, value, note, actor):
     """Save one applicability answer."""
-    _exec("INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?,'default')", (key, value, note, actor, time.time()))
-    audit(actor, "profile.set", key, f"{value} {note or ''}".strip())
+    _exec(
+        "INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?,'default')",
+        (key, value, note, actor, time.time()),
+        said=(actor, "profile.set", key, f"{value} {note or ''}".strip()),
+    )
 
 
-def add_evidence(rec: dict, actor: str) -> str:
-    """Store submitted evidence and return its ID."""
+def add_evidence(rec: dict, actor: str, actor_id: str = "") -> str:
+    """Store submitted evidence and return its ID. actor_id: who it was. A name can change, or belong to two people."""
     import uuid
 
     eid = uuid.uuid4().hex[:12]
@@ -598,28 +612,29 @@ def add_evidence(rec: dict, actor: str) -> str:
         "created_by",
         "created_at",
         "expires_at",
+        "created_by_id",
     ]
-    vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time()}
+    vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time(), "created_by_id": actor_id}
     if isinstance(vals.get("checklist"), (dict, list)):
         vals["checklist"] = json.dumps(vals["checklist"])
-    _exec(f"INSERT INTO evidence({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [vals.get(c) for c in cols])
-    audit(actor, f"evidence.{rec['kind']}", rec["obligation_id"], eid)
+    _exec(
+        f"INSERT INTO evidence({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+        [vals.get(c) for c in cols],
+        said=(actor, f"evidence.{rec['kind']}", rec["obligation_id"], eid),
+    )
     return eid
 
 
-def review_evidence(eid, status, note, actor):
-    """Approve, reject or return evidence."""
+def review_evidence(eid, status, note, actor, actor_id="", alone=False):
+    """Approve, reject or return evidence. alone: nobody else is there, so no second person looked at it."""
     now = time.time()
     with _lock, db() as conn:
         updated = conn.execute(
-            "UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
-            (status, actor, now, note, eid),
+            "UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, reviewed_by_id=?, alone=? WHERE id=?",
+            (status, actor, now, note, actor_id, int(alone), eid),
         )
         if updated.rowcount:
-            conn.execute(
-                "INSERT INTO audit VALUES(?,?,?,?,?,'default')",
-                (now, actor, f"evidence.{status}", eid, "Evidence reviewed"),
-            )
+            audit_put(conn, actor, f"evidence.{status}", eid, "Evidence reviewed")
 
 
 def list_evidence(obligation_id=None, with_content=False):
@@ -629,7 +644,7 @@ def list_evidence(obligation_id=None, with_content=False):
         if with_content
         else (
             "id, obligation_id, kind, status, title, note, checklist, filename, media_type, sha256, "
-            "owner, created_by, created_at, expires_at, reviewed_by, reviewed_at, review_note"
+            "owner, created_by, created_by_id, created_at, expires_at, reviewed_by, reviewed_at, review_note, alone"
         )
     )
     q, a = f"SELECT {cols} FROM evidence", cast(tuple[Any, ...], ())
@@ -672,8 +687,8 @@ def add_schedule(repo_url, site_url, label, every_days, actor):
             actor,
             time.time(),
         ),
+        said=(actor, "schedule.add", label, f"every {every_days} days"),
     )
-    audit(actor, "schedule.add", label, f"every {every_days} days")
     return sid
 
 
@@ -685,8 +700,7 @@ def list_schedules():
 
 def delete_schedule(sid, actor):
     """Delete a scheduled rescan."""
-    _exec("DELETE FROM schedules WHERE id=?", (sid,))
-    audit(actor, "schedule.delete", sid)
+    _exec("DELETE FROM schedules WHERE id=?", (sid,), said=(actor, "schedule.delete", sid))
 
 
 def latest_scans_per_target():
@@ -732,8 +746,11 @@ def add_case(rec, actor, org_id="default"):
 
 def case_event(cid, actor, kind, detail=""):
     """Append an event to a case's history."""
-    _exec("INSERT INTO case_events VALUES(?,?,?,?,?)", (cid, time.time(), actor, kind, detail[:1000]))
-    audit(actor, f"case.{kind}", cid, detail[:200])
+    _exec(
+        "INSERT INTO case_events VALUES(?,?,?,?,?)",
+        (cid, time.time(), actor, kind, detail[:1000]),
+        said=(actor, f"case.{kind}", cid, detail[:200]),
+    )
 
 
 def get_case(cid, org_id="default"):
@@ -771,14 +788,15 @@ def list_cases(open_only=False, org_id="default"):
     return out
 
 
-def add_outbox(case_id, channel, payload, actor, org_id="default"):
+def add_outbox(case_id, channel, payload, actor, org_id="default", actor_id=""):
     """Queue a notification for a case."""
     import uuid
 
     oid = uuid.uuid4().hex[:10]
     _exec(
-        "INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None, org_id),
+        "INSERT INTO outbox(id,case_id,channel,payload,status,requested_by,requested_at,org_id,requested_by_id) "
+        "VALUES(?,?,?,?,'pending',?,?,?,?)",
+        (oid, case_id, channel, json.dumps(payload), actor, time.time(), org_id, actor_id),
     )
     case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
     return oid
@@ -819,13 +837,15 @@ def list_code_hosts():
 
 
 def add_code_host(host, note, actor):
-    _exec("INSERT OR REPLACE INTO code_hosts VALUES(?,?,?,?)", (host, note, actor, time.time()))
-    audit(actor, "code_host.allowed", host, note)
+    _exec(
+        "INSERT OR REPLACE INTO code_hosts VALUES(?,?,?,?)",
+        (host, note, actor, time.time()),
+        said=(actor, "code_host.allowed", host, note),
+    )
 
 
 def remove_code_host(host, actor):
-    _exec("DELETE FROM code_hosts WHERE host=?", (host,))
-    audit(actor, "code_host.removed", host)
+    _exec("DELETE FROM code_hosts WHERE host=?", (host,), said=(actor, "code_host.removed", host))
 
 
 def list_connections(org_id="default"):
@@ -913,8 +933,11 @@ def list_db_hosts():
 
 def add_db_host(host, note, actor):
     """Allow a database host."""
-    _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?,'default')", (host, note, actor, time.time()))
-    audit(actor, "dbhost.allow", host, note or "")
+    _exec(
+        "INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?,'default')",
+        (host, note, actor, time.time()),
+        said=(actor, "dbhost.allow", host, note or ""),
+    )
 
 
 def db_host_put(conn, host, note, actor) -> bool:
@@ -928,8 +951,7 @@ def db_host_put(conn, host, note, actor) -> bool:
 
 def remove_db_host(host, actor):
     """Remove an allowed database host."""
-    _exec("DELETE FROM db_hosts WHERE host=?", (host,))
-    audit(actor, "dbhost.remove", host)
+    _exec("DELETE FROM db_hosts WHERE host=?", (host,), said=(actor, "dbhost.remove", host))
 
 
 # ---------------- Users, role grants and invitations (RBAC phase 1) ----------------
@@ -954,7 +976,15 @@ def _with_roles(row):
     u = dict(row)
     u["grants"] = _grants(u["id"])
     u["roles"] = sorted({g["role"] for g in u["grants"] if g["scope_type"] == "org"})
+    if u["status"] == "active" and u.get("ends_on") and u["ends_on"] < _today():
+        u["status"] = "ended"  # from the next click on, as with a suspension
     return u
+
+
+def _today() -> str:
+    from .dates import INDIA
+
+    return datetime.now(INDIA).date().isoformat()
 
 
 def get_user(user_id, org_id="default"):
@@ -977,8 +1007,9 @@ def _active_admins(org_id, excluding=None):
         db()
         .execute(
             "SELECT COUNT(DISTINCT u.id) FROM users u JOIN grants g ON g.user_id=u.id AND g.active=1 AND g.role='admin' "
-            "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ?",
-            (org_id, excluding),
+            "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ? "
+            "AND (COALESCE(u.ends_on,'')='' OR u.ends_on>=?)",
+            (org_id, excluding, _today()),
         )
         .fetchone()[0]
     )
@@ -994,18 +1025,32 @@ def _set_roles(user_id, org_id, roles, actor):
         )
 
 
-def sign_in(sub, email, name, idp_roles, org_id="default"):
+class FirstAdmin(AccessError):
+    """Nobody is here yet. The first person becomes Admin, and must show the code of the server before."""
+
+
+def nobody_yet(org_id="default") -> bool:
+    return _one("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,))[0] == 0
+
+
+def sign_in(sub, email, name, idp_roles, org_id="default", confirmed=None, older="", first_ok=True):
     """Find or create the member for a verified identity. Returns (user, how) or raises AccessError.
 
     BR-01: the first person to sign in to an empty organisation becomes Admin.
     Otherwise a pending invitation for the e-mail address, or roles set in the identity provider, grant access.
+    confirmed: the addresses that the service vouches for; only they find an invitation. older: the ID under which an
+    earlier version saved this person. first_ok: the first person has shown the setup code.
     """
     email = (email or "").lower() or None
     with _lock:
         row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, sub)).fetchone()
+        if not row and older:
+            row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, older)).fetchone()
+            if row:
+                db().execute("UPDATE users SET sub=? WHERE id=?", (sub, row["id"]))
         if row:
-            if row["status"] != "active":
-                raise AccessError("Your access to this organisation is suspended or removed. Ask an Admin.")
+            if _with_roles(row)["status"] != "active":
+                raise AccessError("Your access to this organisation is suspended or has ended. Ask an Admin.")
             db().execute(
                 "UPDATE users SET last_seen=?, name=?, email=COALESCE(?,email) WHERE id=?",
                 (time.time(), name, email, row["id"]),
@@ -1013,14 +1058,16 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
             db().commit()
             return _with_roles(db().execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()), "existing"
         first = db().execute("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,)).fetchone()[0] == 0
+        if first and not first_ok:
+            raise FirstAdmin("Enter the setup code of the server.")
         inv = None
-        if email:
-            inv = (
+        for address in confirmed if confirmed is not None else [email] if email else []:
+            inv = inv or (
                 db()
                 .execute(
                     "SELECT * FROM invitations WHERE org_id=? AND email=? AND status='pending' AND expires_at>? "
                     "ORDER BY created_at DESC",
-                    (org_id, email, time.time()),
+                    (org_id, address, time.time()),
                 )
                 .fetchone()
             )
@@ -1031,11 +1078,19 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
         elif idp_roles and {r for r in (normalise_role(x) for x in idp_roles) if r}:
             roles, how = sorted({r for r in (normalise_role(x) for x in idp_roles) if r}), "identity_provider"
         else:
-            raise AccessError("You have no access to DPDP Guard yet. Ask an Admin to invite you.")
+            raise AccessError(
+                "You have no access to DPDP Guard yet. Ask an Admin to invite you."
+                + (
+                    " Your sign-in service did not confirm your e-mail address, so an invitation could not be found."
+                    if email and confirmed is not None and email not in confirmed
+                    else ""
+                )
+            )
         uid = uuid.uuid4().hex[:12]
         db().execute(
-            "INSERT INTO users VALUES(?,?,?,?,?,'active',?,?)",
-            (uid, org_id, sub, email, name, time.time(), time.time()),
+            "INSERT INTO users(id,org_id,sub,email,name,status,created_at,last_seen,ends_on) "
+            "VALUES(?,?,?,?,?,'active',?,?,?)",
+            (uid, org_id, sub, email, name, time.time(), time.time(), inv["ends_on"] if inv else ""),
         )
         _set_roles(
             uid,
@@ -1049,8 +1104,8 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
         )
         if inv:
             db().execute("UPDATE invitations SET status='accepted' WHERE id=?", (inv["id"],))
+        audit_put(db(), name, "user.joined", email or sub, f"{how}: {','.join(roles)}")
         db().commit()
-    audit(name, "user.joined", email or sub, f"{how}: {','.join(roles)}")
     return get_user(uid, org_id), how
 
 
@@ -1068,8 +1123,10 @@ def set_user_roles(user_id, roles, actor, org_id="default"):
         if "admin" in u["roles"] and "admin" not in roles and _active_admins(org_id, user_id) == 0:
             raise AccessError("This is the last active Admin. Make someone else Admin first.")
         _set_roles(user_id, org_id, roles, actor["name"])
+        audit_put(
+            db(), actor["name"], "user.roles", u["email"] or u["name"], f"{','.join(u['roles'])} -> {','.join(roles)}"
+        )
         db().commit()
-    audit(actor["name"], "user.roles", u["email"] or u["name"], f"{','.join(u['roles'])} -> {','.join(roles)}")
 
 
 def set_user_status(user_id, status, actor, org_id="default"):
@@ -1087,12 +1144,51 @@ def set_user_status(user_id, status, actor, org_id="default"):
         db().execute("UPDATE users SET status=? WHERE id=?", (status, user_id))
         if status == "removed":
             db().execute("UPDATE grants SET active=0 WHERE user_id=?", (user_id,))
+        audit_put(db(), actor["name"], f"user.{status}", u["email"] or u["name"])
         db().commit()
-    audit(actor["name"], f"user.{status}", u["email"] or u["name"])
 
 
-def invite(email, roles, actor, org_id="default", days=14):
-    """Create an invitation and return it."""
+def _end_date(said: str) -> str:
+    """The last day on which somebody may come in, or "" for no end."""
+    if not (said := (said or "").strip()):
+        return ""
+    try:
+        day = datetime.strptime(said, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise AccessError("Choose a date for the last day, or leave it empty.") from None
+    if day < _today():
+        raise AccessError("The last day must not be in the past. To end access now, suspend the person.")
+    return day
+
+
+def set_user_end(user_id, ends_on, actor, org_id="default"):
+    """The last day of a consultant. Never for oneself, and never for the last Admin."""
+    day = _end_date(ends_on)
+    with _lock:
+        u = _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
+        if not u:
+            raise AccessError("No such user.")
+        if actor.get("id") == user_id:
+            raise AccessError("You cannot set an end date for yourself. Ask another Admin.")
+        if day and "admin" in u["roles"] and not _lasting_admins(org_id, user_id):
+            raise AccessError("This is the last Admin without an end date. Make someone else Admin first.")
+        if (u.get("ends_on") or "") == day:
+            return
+        db().execute("UPDATE users SET ends_on=? WHERE id=?", (day, user_id))
+        audit_put(db(), actor["name"], "user.end_date", u["email"] or u["name"], day or "no end")
+        db().commit()
+
+
+def _lasting_admins(org_id, excluding) -> int:
+    return sum(
+        u["status"] == "active" and "admin" in u["roles"] and not u.get("ends_on") and u["id"] != excluding
+        for u in map(_with_roles, db().execute("SELECT * FROM users WHERE org_id=?", (org_id,)).fetchall())
+    )
+
+
+def invite(email, roles, actor, org_id="default", days=14, ends_on=""):
+    """Create an invitation and return it. ends_on: the last day on which this person may come in."""
+    ends_on = _end_date(ends_on)
     email = (email or "").strip().lower()
     if "@" not in email or len(email) > 254:
         raise AccessError("Enter a valid e-mail address.")
@@ -1112,11 +1208,12 @@ def invite(email, roles, actor, org_id="default", days=14):
         iid = uuid.uuid4().hex[:12]
         now = time.time()
         db().execute(
-            "INSERT INTO invitations VALUES(?,?,?,?,'pending',?,?,?,?)",
-            (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400),
+            "INSERT INTO invitations(id,org_id,email,roles,status,invited_by,created_at,sent_at,expires_at,ends_on) "
+            "VALUES(?,?,?,?,'pending',?,?,?,?,?)",
+            (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400, ends_on),
         )
+        audit_put(db(), actor["name"], "invitation.sent", email, ",".join(sorted(set(roles))))
         db().commit()
-    audit(actor["name"], "invitation.sent", email, ",".join(sorted(set(roles))))
     return iid
 
 
@@ -1148,8 +1245,8 @@ def update_invitation(iid, action, actor, org_id="default", days=14):
         else:
             now = time.time()
             db().execute("UPDATE invitations SET sent_at=?, expires_at=? WHERE id=?", (now, now + days * 86400, iid))
+        audit_put(db(), actor["name"], f"invitation.{'revoked' if action == 'revoke' else 'resent'}", inv["email"])
         db().commit()
-    audit(actor["name"], f"invitation.{'revoked' if action == 'revoke' else 'resent'}", inv["email"])
 
 
 # ---------------- Data sources and runs (RBAC phase 2) ----------------
@@ -1283,21 +1380,66 @@ def source_drop(conn, sid: str, org_id="default") -> int:
 
 
 def grant_on_source(user_id, role, source_id, actor, org_id="default"):
-    """Give a user a role on one source."""
+    """Give a user a role on one source. A second time changes nothing."""
     with _lock:
+        if (
+            db()
+            .execute(
+                "SELECT 1 FROM grants WHERE user_id=? AND role=? AND scope_type='source' AND scope_id=? AND active=1",
+                (user_id, role, source_id),
+            )
+            .fetchone()
+        ):
+            return
         db().execute(
             "INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
             "VALUES(?,?,?,'source',?,1,?,?)",
             (user_id, org_id, role, source_id, actor["name"], time.time()),
         )
+        who = db().execute("SELECT name FROM users WHERE id=?", (user_id,)).fetchone()
+        audit_put(db(), actor["name"], "grant.source", source_id, f"with {who[0] if who else user_id}")
         db().commit()
-    audit(actor["name"], "grant.source", source_id, f"{user_id}: {role}")
+
+
+def share_systems(user_id, wanted, actor, org_id="default"):
+    """Exactly these systems are shared with this person from now on. Roles that somebody has in another way stay."""
+    from .auth import TEAM
+
+    if actor.get("id") and actor["id"] == user_id:
+        raise AccessError("You cannot share a system with yourself. Ask another Admin.")
+    there = {x["id"] for x in list_sources(org_id)}
+    grants = (get_user(user_id, org_id) or {}).get("grants") or []
+    have = {g["scope_id"]: g["id"] for g in grants if g["scope_type"] == "source" and g["role"] == TEAM}
+    for sid in sorted(set(wanted) & there - set(have)):
+        grant_on_source(user_id, TEAM, sid, actor, org_id)
+    for sid in sorted(set(have) - set(wanted)):
+        revoke_grant(have[sid], actor, org_id)
 
 
 def revoke_grant(grant_id, actor, org_id="default"):
     """Remove a source role grant."""
-    _exec("UPDATE grants SET active=0 WHERE id=? AND org_id=? AND scope_type!='org'", (grant_id, org_id))
-    audit(actor["name"], "grant.revoked", str(grant_id))
+    with together() as conn:
+        g = conn.execute(
+            "SELECT g.scope_id, u.name FROM grants g LEFT JOIN users u ON u.id=g.user_id "
+            "WHERE g.id=? AND g.org_id=? AND g.scope_type!='org' AND g.active=1",
+            (grant_id, org_id),
+        ).fetchone()
+        if g:
+            conn.execute("UPDATE grants SET active=0 WHERE id=?", (grant_id,))
+            audit_put(conn, actor["name"], "grant.revoked", g["scope_id"], f"with {g['name'] or 'a person who left'}")
+
+
+def systems_shared(org_id="default") -> dict[str, dict[str, int]]:
+    """{person: {system: number of the grant}}, for the page of people."""
+    rows = _all(
+        "SELECT g.id, g.user_id, g.scope_id FROM grants g JOIN sources s ON s.id=g.scope_id "
+        "WHERE g.scope_type='source' AND g.active=1 AND g.org_id=? ORDER BY g.id",
+        (org_id,),
+    )
+    out: dict[str, dict[str, int]] = {}
+    for r in rows:
+        out.setdefault(r["user_id"], {})[r["scope_id"]] = r["id"]
+    return out
 
 
 def source_grants(source_id, org_id="default"):
@@ -1345,8 +1487,8 @@ def scans_for_source(source_id, limit=10):
             dict(r)
             for r in db()
             .execute(
-                "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version, score, scan_mode FROM scans "
-                "WHERE source_id=? ORDER BY created_at DESC LIMIT ?",
+                "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, initiated_by, config_version, score, "
+                "scan_mode, source_id, scan_type, shared_viewers FROM scans WHERE source_id=? ORDER BY created_at DESC LIMIT ?",
                 (source_id, limit),
             )
             .fetchall()
@@ -1378,9 +1520,14 @@ def save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
                 "INSERT OR REPLACE INTO finding_reviews VALUES(?,?,?,?,?,?,?,?)",
                 (org, scan_id, instance_id, rule_id, decision, reason, actor, now),
             )
-        conn.execute(
-            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
-            (now, actor, "finding.review", f"{scan_id} {rule_id} {instance_id}", f"{decision} {reason}", org),
+        auditlog.put(
+            conn,
+            actor,
+            "finding.review",
+            f"{scan_id} {rule_id} {instance_id}",
+            f"{decision} {reason}",
+            org_id=org,
+            at=now,
         )
     return True
 
@@ -1421,9 +1568,14 @@ def request_resolution(org, scan_id, rule_id, instance_id, kind, reason, evidenc
                 "pending",
             ),
         )
-        conn.execute(
-            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
-            (now, actor, "resolution.request", f"{scan_id} {rule_id} {instance_id or '-'}", f"{kind} {rid_}", org),
+        auditlog.put(
+            conn,
+            actor,
+            "resolution.request",
+            f"{scan_id} {rule_id} {instance_id or '-'}",
+            f"{kind} {rid_}",
+            org_id=org,
+            at=now,
         )
     return rid_
 
@@ -1450,16 +1602,14 @@ def decide_resolution(org, res_id, action, actor):
         conn.execute(
             "UPDATE resolutions SET state=?, decided_by=?, decided_at=? WHERE id=?", (state, actor, now, res_id)
         )
-        conn.execute(
-            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
-            (
-                now,
-                actor,
-                f"resolution.{action}",
-                f"{row['scan_id']} {row['rule_id']} {row['instance_id'] or '-'}",
-                f"{row['kind']} {res_id}",
-                org,
-            ),
+        auditlog.put(
+            conn,
+            actor,
+            f"resolution.{action}",
+            f"{row['scan_id']} {row['rule_id']} {row['instance_id'] or '-'}",
+            f"{row['kind']} {res_id}",
+            org_id=org,
+            at=now,
         )
     return "ok"
 
@@ -1841,7 +1991,7 @@ def policy_put(conn, section: str, value, actor: str, org_id="default") -> bool:
     if old and old["value"] == raw:
         return False
     _policy_write(conn, org_id, section, old, raw, actor, now)
-    conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)", (now, actor, "policy.save", section, "", org_id))
+    auditlog.put(conn, actor, "policy.save", section, "", org_id=org_id, at=now)
     return True
 
 
@@ -1926,8 +2076,8 @@ def product_save(name: str, description: str, owner: str, actor: str, org_id="de
     _exec(
         "INSERT OR REPLACE INTO products VALUES(?,?,?,?,?,?)",
         (pid, org_id, name.strip()[:120], (description or "").strip()[:300], (owner or "").strip()[:120], time.time()),
+        said=(actor, "product.save", pid, name[:120]),
     )
-    audit(actor, "product.save", pid, name[:120])
     return pid
 
 
@@ -2036,8 +2186,8 @@ def column_answer_save(
             actor,
             time.time(),
         ),
+        said=(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}"),
     )
-    audit(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}")
     return aid
 
 
@@ -2055,6 +2205,15 @@ def scan_places(scan_ids: list[str]) -> dict[str, dict]:
         for r in _all(f"SELECT scan_id, body FROM scan_places WHERE scan_id IN ({marks})", part):
             out[r["scan_id"]] = json.loads(r["body"])
     return out
+
+
+def issues_owned(member_id: str, org_id="default") -> set[str]:
+    """The issues that were given to this person. Asked with their own ID, never with a name."""
+    if not member_id:
+        return set()
+    return {
+        r["issue"] for r in _all("SELECT issue FROM issue_notes WHERE org_id=? AND owner_id=?", (org_id, member_id))
+    }
 
 
 def issue_notes(issues: list[dict], org_id="default") -> dict[str, dict]:
@@ -2110,14 +2269,15 @@ def issue_events(issue_id: str, org_id="default") -> list[dict]:
 
 def work_save(target: str, group: str, owner: str, due: str, actor: str, org_id="default"):
     """Who fixes a table, a file or a check, and by when. Kept for the target, so the next scan of it keeps the plan."""
+    line = (actor, "work.saved", group, f"by {due}" if due else "")
     if owner or due:
         _exec(
             "INSERT OR REPLACE INTO place_work(org_id, target, grp, owner, due, actor, at) VALUES(?,?,?,?,?,?,?)",
             (org_id, target, group, owner, due, actor, time.time()),
+            line,
         )
     else:
-        _exec("DELETE FROM place_work WHERE org_id=? AND target=? AND grp=?", (org_id, target, group))
-    audit(actor, "work.saved", group, f"by {due}" if due else "")
+        _exec("DELETE FROM place_work WHERE org_id=? AND target=? AND grp=?", (org_id, target, group), line)
 
 
 def work_list(target: str, org_id="default") -> dict[str, dict]:
@@ -2131,8 +2291,8 @@ def place_check_save(scan_id: str, place: str, status: str, says: str, actor: st
     _exec(
         "INSERT OR REPLACE INTO place_checks(org_id, scan_id, place, status, says, actor, at) VALUES(?,?,?,?,?,?,?)",
         (org_id, scan_id, place, status, says, actor, time.time()),
+        said=(actor, "place.checked", scan_id, f"{place}: {status}"),
     )
-    audit(actor, "place.checked", scan_id, f"{place}: {status}")
 
 
 def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
@@ -2143,20 +2303,17 @@ def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
 def missing_save(scan_id: str, table: str, column: str, said: str, actor: str, org_id="default"):
     """What a person says about a table or a column that a scan did not find: "deleted" or "lost". Empty takes the answer
     back. The scan itself is a record and stays as it was."""
+    words = {"deleted": "deleted on purpose", "lost": "we lost the right to read it"}
+    what = f"{table}{'.' + column if column else ''}: {words.get(said, 'answer withdrawn')}"
+    line = (actor, "table.missing", scan_id, what)
     if said:
         _exec(
             "INSERT OR REPLACE INTO missing_places(org_id, scan_id, tbl, col, said, actor, at) VALUES(?,?,?,?,?,?,?)",
             (org_id, scan_id, table, column, said, actor, time.time()),
+            line,
         )
     else:
-        _exec("DELETE FROM missing_places WHERE scan_id=? AND tbl=? AND col=?", (scan_id, table, column))
-    words = {"deleted": "deleted on purpose", "lost": "we lost the right to read it"}
-    audit(
-        actor,
-        "table.missing",
-        scan_id,
-        f"{table}{'.' + column if column else ''}: {words.get(said, 'answer withdrawn')}",
-    )
+        _exec("DELETE FROM missing_places WHERE scan_id=? AND tbl=? AND col=?", (scan_id, table, column), line)
 
 
 def missing_said(scan_ids: list[str]) -> dict[str, list[dict]]:

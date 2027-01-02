@@ -223,7 +223,7 @@ def test_only_who_may_allow_a_server_gets_the_button(web, monkeypatch):
     r = web.post(
         "/database/test", data={"db_kind": "mysql", "db_host": "db.example.in", "db_name": "x", "db_user": "r"}
     )
-    assert not r.json()["may_allow"] and "Ask an Admin or Engineer" in r.json()["detail"]
+    assert not r.json()["may_allow"] and "Ask an Admin" in r.json()["detail"]
     assert web.post("/settings/databases", data={"host": "db.example.in"}).status_code == 403
 
 

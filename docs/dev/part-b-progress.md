@@ -15,7 +15,8 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B6 Five new checks | Done (`joined.py`, `scanners/published.py`, DB-SEC-006, rule pack 1.19.0) |
 | B7 Linked repositories as one product | Done (`linked.py`, `scanners/calls.py`) |
 | B8 Sectors: proposed questions for the lawyer | Done: `sector-questions-for-the-lawyer.md`. Nothing of it is in the product. Several official texts must still be read |
-| End: merge `main`, demo data, guide, three widths, report | Missing |
+| End: merge `main` | Done, with part C |
+| End: demo company, guide for the demo, three widths | Missing, on a branch of its own |
 
 ## How it is built
 - `activities.py`, `vendors.py`, `notices.py`: one module for each record, with its own tables. `records.py`: the history.
@@ -107,21 +108,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: who decided on a legal hold | A role or a name. A phone number or an e-mail address is refused, also in the Excel file |
 | B4: a hold in the Excel file that is not understood | It is not read, and the page says how to write it. Nothing is guessed |
 
-## For the session that builds part C
-- **Reading a link:** after the join, `notices.read_link` must use the gate as `scan_website` does:
-  `with website._gate(col.demo) as col.gate, sync_playwright() as p: browser = website._launch(p, col.gate)`.
-  `notices._leads_to` opens the address once by itself to look for redirects. This must go through the gate too, or go away when the
-  gate refuses redirects into a network. The tests `test_7_...` in `test_records_second_look.py` must stay green.
-- **Later, when part C is in `main` (said by the owner):** remove `notices._leads_to`, because it looks the name up a second time, and a
-  name that changes its answer could still lead inside. The guard of part C checks every connection and each redirect. Take the reason
-  from `col.gate.refused`. Use `website._gate` and `website._launch(p, col.gate)`. Part C adds 4 steps to `migrations.STEPS`; the steps of
-  part B go behind them.
-- **Migrations:** part B added three steps at the end of `STEPS`: "Activities, vendors and notices", "Services that are no vendors" and "Policies with facts".
-  Whoever joins `main` second moves the own steps behind.
-- **Roles:** two empty lists say "Your privacy officer ...", which is the new name. No other role is named, and the code asks only for
-  permissions. Part B starts no new program.
-- `_menu.html` is yours. It still says "Data register" and "Policies and vendors". The pages are now `/records/register`,
-  `/records/vendors`, `/records/notices`, `/records/policies`. Each list shows these four as tabs.
+## Joined with part C
+- A link to a notice is opened through the guard of the browser (`website._gate`), which looks at every connection and each redirect.
+  `notices._leads_to` is gone. The steps of part C stand behind those of part B in `migrations.STEPS`.
+- The menu shows the four lists: Data register, Vendors, Notices, Policies.
 
 ## Good to know
 - The commit of B1 (d83ea25) made the table `notices` with other columns. A database that was opened with exactly that commit does not

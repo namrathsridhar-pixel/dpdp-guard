@@ -20,15 +20,26 @@ from __future__ import annotations
 import os
 import time
 
-ADMIN, CM, EM, CONTRIB, VIEWER = "admin", "compliance_manager", "engineering_manager", "contributor", "viewer"
+ADMIN, CM, TEAM = "admin", "compliance_manager", "team_member"
+EM, CONTRIB, VIEWER = "engineering_manager", "contributor", "viewer"  # older roles: see OLDER
 
-ROLES = {ADMIN: "Admin", CM: "Compliance Manager", EM: "Engineer", CONTRIB: "Contributor", VIEWER: "Viewer"}
-# RBAC-02: four standard personas. engineering_manager keeps its ID and claims and is shown as Engineer. Contributor is
-# kept for existing grants and scoped assignments but is not offered when onboarding, and is never converted.
-ONBOARDING = [ADMIN, CM, EM, VIEWER]
+# Three roles (SPEC 3 and SPEC 4, C1): the Admin sets it up, the privacy officer decides, a team member repairs. The IDs stay
+# as they were; only the names changed.
+ROLES = {
+    ADMIN: "Admin",
+    CM: "Privacy officer",
+    TEAM: "Team member",
+    EM: "Engineer",
+    CONTRIB: "Contributor",
+    VIEWER: "Viewer",
+}
+OLDER = (EM, CONTRIB, VIEWER)  # not offered any more. Who has one keeps exactly what they had
+ONBOARDING = [ADMIN, CM, TEAM]
 
 # Earlier role names (v1.8-v1.9) keep working in identity-provider claims during migration.
 LEGACY = {
+    "privacy_officer": CM,
+    "member": TEAM,
     "org_admin": ADMIN,
     "dpo": CM,
     "engineering_lead": EM,
@@ -39,17 +50,23 @@ LEGACY = {
     "executive": VIEWER,
 }
 
-EXEC = {ADMIN, CM, EM, CONTRIB}  # BR-21: may run first scans, rescans and retries
+EXEC = {
+    ADMIN,
+    CM,
+    EM,
+    CONTRIB,
+}  # a team member scans only the systems that were shared with them (SHARED). BR-21: may run first scans, rescans and retries
 APPROVER_ROLES = {CM, EM}  # BR-07: an Admin cannot grant these to themselves
 
 # The default policy from the permission matrix, for features that exist today.
 PERMISSIONS = {
     # Scanning (3.2)
     "scan.run": EXEC,
-    "scan.public_check": EXEC,  # check any website; the result is visible only to whoever ran it
+    "scan.public_check": EXEC | {TEAM},  # check any website; the result is visible only to whoever ran it
     "scan.database": EXEC,
     "scan.schedule": {ADMIN, EM},
     "settings.databases": {ADMIN, EM},  # allowed database hosts
+    "settings.inside": {ADMIN},  # internal websites that may be scanned
     "source.view": {ADMIN, CM, EM},  # Contributors see only sources granted to them
     "source.manage": {ADMIN, EM},  # register, edit, test, disable; free-form scans of new targets
     "source.credentials": {ADMIN},  # set or rotate saved credentials (write-only)
@@ -76,6 +93,9 @@ PERMISSIONS = {
     # Organisation and administration (3.1)
     "users.manage": {ADMIN},
 }
+
+# What a team member may do with a system that an Admin shared with them. Nothing of this holds for the other systems.
+SHARED = {"source.view", "scan.run", "scan.database", "rows.view", "report.pdf", "report.technical"}
 
 
 def mode() -> str:
@@ -105,9 +125,11 @@ def normalise_role(r: str) -> str | None:
     return r if r in ROLES else LEGACY.get(r)
 
 
-def roles_from_claims(claims: dict) -> list[str]:
-    """Roles granted by OIDC token claims (claim path from DPDP_OIDC_ROLES_CLAIM)."""
-    raw = _claim(claims, os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")) or []
+def roles_from_claims(claims: dict, path: str | None = None) -> list[str]:
+    """Roles that the sign-in service gives. path: where it writes them (DPDP_OIDC_ROLES_CLAIM)."""
+    if path is None:
+        path = os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")
+    raw = (_claim(claims, path) if path else None) or []
     if isinstance(raw, str):
         raw = raw.replace(",", " ").split()
     out = []
@@ -137,15 +159,23 @@ def can(user: dict | None, perm: str) -> bool:
 
 
 def can_source(user: dict | None, perm: str, source_id: str) -> bool:
-    """Organisation-wide roles, or a grant scoped to this one source (BR-05: never mix scopes)."""
-    if can(user, perm):
+    """Organisation-wide roles, or a grant scoped to this one source (BR-05: never mix scopes). A right that a role has
+    everywhere holds only for a system that the person may see: somebody who knows an address gets nothing by it."""
+    if can(user, perm) and can(user, "source.view"):
         return True
+    return source_id in _granted(user, perm)
+
+
+def _granted(user: dict | None, perm: str) -> set[str]:
+    """The systems that were shared with this person for this right."""
     if not user or user.get("status", "active") != "active":
-        return False
-    roles = {
-        g["role"] for g in user.get("grants", []) if g.get("scope_type") == "source" and g.get("scope_id") == source_id
+        return set()
+    return {
+        g["scope_id"]
+        for g in user.get("grants", [])
+        if g.get("scope_type") == "source"
+        and (perm in SHARED if g["role"] == TEAM else g["role"] in PERMISSIONS.get(perm, ()))
     }
-    return bool(roles & PERMISSIONS.get(perm, set()))
 
 
 def owns_scan(user: dict | None, row: dict) -> bool:
@@ -196,11 +226,7 @@ def source_ids(user: dict | None, perm: str) -> set[str] | None:
     """None means every source (organisation-wide permission); otherwise the source ids granted for perm."""
     if can(user, perm):
         return None
-    return {
-        g["scope_id"]
-        for g in (user or {}).get("grants", [])
-        if g.get("scope_type") == "source" and g["role"] in PERMISSIONS.get(perm, set())
-    }
+    return _granted(user, perm)
 
 
 def local_user(name="local") -> dict:
@@ -232,12 +258,22 @@ def owner_user() -> dict:
 
 # What each role is for, shown on the sign-in screen (local mode) and in the profile menu.
 PERSONAS = {
-    ADMIN: "Sets up the organisation, users, data sources and credentials. Cannot approve evidence.",
-    CM: "Owns DPDP compliance: applicability, evidence review, exceptions and privacy cases.",
-    EM: "Owns technical fixes: registers targets, runs scans, reviews observations and verifies work.",
-    CONTRIB: "Runs scans on assigned sources and submits fixes for review.",
-    VIEWER: "Reads reports and dashboards. Cannot run or change anything.",
+    ADMIN: "Sets it up: people, systems, passwords. Does not judge an issue and does not accept a repair.",
+    CM: "Decides: the records, the issues, requests and breaches. Accepts a repair or a risk.",
+    TEAM: "Repairs: the systems shared with them, and the issues given to them.",
+    EM: "Older role. Registers systems, runs scans and judges technical findings.",
+    CONTRIB: "Older role. Runs scans on assigned systems and submits proof.",
+    VIEWER: "Older role. Reads the reports that were shared.",
 }
+
+
+# The made-up people of `demo seed` that stand behind a role in the demo. With them a repair really has two persons.
+DEMO_PEOPLE = {ADMIN: "demo-admin", CM: "demo-dpo", TEAM: "demo-eng"}
+
+
+def demo_roles() -> bool:
+    """The local demo in which a role is chosen at sign-in (DPDP_DEMO_ROLES)."""
+    return mode() == "open" and not single_user() and os.environ.get("DPDP_DEMO_ROLES") == "1"
 
 
 def persona_user(role: str) -> dict:

@@ -481,7 +481,24 @@ def members(org: str) -> list[dict]:
 
 def alone(org: str) -> bool:
     """One person uses this installation, so nobody else can check a repair."""
+    if auth.demo_roles():
+        return sum(u["sub"] in auth.DEMO_PEOPLE.values() for u in members(org)) < 2
     return auth.mode() != "oidc" or len(members(org)) < 2
+
+
+def same_person(user: dict, by_id: str | None, by_name: str | None) -> bool:
+    """Did this person do it? By the ID. An older entry has only a name: then the same name counts as the same person,
+    which is the stricter way."""
+    if by_id:
+        return by_id == member_id(user)
+    return bool(by_name) and " ".join(str(by_name).lower().split()) == " ".join(
+        str(user.get("name") or "").lower().split()
+    )
+
+
+def needs_another(user: dict, by_id: str | None, by_name: str | None) -> bool:
+    """True when somebody else must approve this. False when it was somebody else's, or when nobody else is there."""
+    return same_person(user, by_id, by_name) and not alone(user.get("org_id", "default"))
 
 
 def assign(i: dict, user: dict, owner_id: str, due: str = "") -> None:
@@ -588,24 +605,37 @@ def _decided(row: dict, issues: list[dict]) -> None:
 
 
 def every(org: str = "default", user: dict | None = None) -> list[dict]:
-    """Every issue of the organisation, open or not, the most serious first. user: only what this person may see. Quick
-    checks never count."""
+    """Every issue of the organisation, open or not, the most serious first. user: only what this person may see: the
+    issues of the systems that are open to them, and the single issues that somebody gave to them. Quick checks never
+    count."""
     from datetime import date
 
     from . import dashboard, vendors
 
     may = lambda s: user is None or auth.can_view_scan(user, s)  # noqa: E731
     systems: dict[str, list] = {}
+    closed: set[str] = set()  # systems that this person does not see: of these only what they own
+    given = storage.issues_owned(member_id(user), org) if user and user.get("id") else set()
     for s in storage.list_scans(1_000_000):
-        if s.get("scan_type") != "public" and s.get("status") == "done" and may(s):
+        if s.get("scan_type") == "public" or s.get("status") != "done":
+            continue
+        if may(s):
             systems.setdefault(record.target(s), []).append(s)
+        elif given:
+            closed.add(record.target(s))
+    for s in storage.list_scans(1_000_000) if closed else ():
+        if s.get("scan_type") != "public" and s.get("status") == "done" and record.target(s) in closed - set(systems):
+            systems.setdefault("\n" + record.target(s), []).append(s)
     names = {s["id"]: s["name"] for s in storage.list_sources(org)}
     out, latest = [], []
-    for rows in systems.values():
+    for key, rows in systems.items():
         rows.sort(key=lambda r: r["created_at"] or 0)
         name = names.get(rows[-1].get("source_id") or "") or dashboard.name(rows[-1])
         for i in (mine := of_system(rows)):
             i |= {"system": name, "source_id": rows[-1].get("source_id") or "", "seen_in": [name], "refs": []}
+        if key.startswith("\n"):
+            out += [i for i in mine if i["id"] in given]
+            continue
         out += mine
         if rows[-1].get("source_id") in names and (x := of_scan(rows[-1])):
             latest.append((name, {**x, "source_id": rows[-1]["source_id"]}))
@@ -621,7 +651,7 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
             vendors.aside(org),
         )
     notes, today = storage.issue_notes(out, org), date.today().isoformat()
-    plans = {t: storage.work_list(t, org) for t in systems}
+    plans = {t: storage.work_list(t, org) for t in (k.strip("\n") for k in systems)}
     for i in out:
         note = dict(notes.get(i["id"]) or {})
         group = i["group"] or places_site.part_of(i["lead"])

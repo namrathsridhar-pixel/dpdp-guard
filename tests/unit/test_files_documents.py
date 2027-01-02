@@ -11,7 +11,7 @@ import pytest
 from document_helpers import locked_pdf, paragraph, part, pdf, table, word
 from files_helpers import Made
 
-from dpdp_guard import engine, places_files, result
+from dpdp_guard import childenv, engine, places_files, result
 from dpdp_guard.report import run_scan
 from dpdp_guard.scanners import documents, files
 
@@ -289,7 +289,7 @@ def test_a_reader_that_needs_too_much_memory_is_refused(monkeypatch):
 def test_the_reader_gets_no_secret_and_leaves_no_file(monkeypatch, tmp_path):
     monkeypatch.setenv("DPDP_SECRET_KEY", "made-up")
     monkeypatch.setenv("SMTP_PASSWORD", "made-up")
-    assert "made-up" not in documents._environment().values()
+    assert "made-up" not in childenv.python().values()
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setenv("TEMP", str(tmp_path))
     scan(("a.pdf", pdf("Hello all")), ("b.docx", word("Hello all")))
@@ -443,5 +443,5 @@ def test_a_file_that_only_forbids_changes_is_read(made):
 def test_packages_of_a_person_without_admin_rights_are_found(monkeypatch):
     monkeypatch.setenv("APPDATA", "made-up")
     monkeypatch.setenv("DPDP_SECRET_KEY", "made-up")
-    env = documents._environment()
+    env = childenv.python()
     assert env["APPDATA"] == "made-up" and "DPDP_SECRET_KEY" not in env

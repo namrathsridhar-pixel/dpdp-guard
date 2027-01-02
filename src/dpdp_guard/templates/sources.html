@@ -19,7 +19,7 @@
 </tbody></table></div>
 <button class="btn btn-primary section" id="bulk" hidden>Run selected</button>
 </form>
-{% else %}<p class="muted" style="margin-top:12px">{% if can('source.manage') %}Add your first website, repository, database or folder.{% else %}Ask an Admin or Engineer for access to a source.{% endif %}</p>{% endif %}
+{% else %}<p class="muted" style="margin-top:12px">{% if can('source.manage') %}Add your first website, repository, database or folder.{% else %}Ask an Admin for access to a source.{% endif %}</p>{% endif %}
 </div>
 {% if can('source.manage') %}<details class="card section disclosure" id="db-setup"><summary>Set up a database connection safely (one time)</summary>
 <ol class="small" style="padding-left:18px;margin-top:10px">

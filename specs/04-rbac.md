@@ -1,5 +1,28 @@
 # RBAC — implementation record
 
+## Three roles (1 January 2027)
+This part wins over the older parts below.
+
+| Role | What they do |
+|---|---|
+| **Admin** (`admin`) | Sets it up: people, systems, passwords, allowed servers. Judges no issue and accepts no repair |
+| **Privacy officer** (`compliance_manager`, before: Compliance Manager) | Decides: records, issues, requests, breaches. Accepts a repair or a risk |
+| **Team member** (`team_member`, new) | Repairs. Sees the systems that an Admin shared and the single issues given to them. May run quick checks |
+
+- **Older roles** Engineer, Contributor and Viewer stay for the people who have them and are offered to nobody new. The table of rights before
+  this change is in `tests/integration/test_three_roles.py`: nobody gets more by the update.
+- **A right over a system holds only for a system that the person may see** (`auth.can_source`). Before, a Contributor could start a scan of a
+  system that was not shared with them.
+- **Same person** is asked by the ID (`issues.same_person`). An older entry has only a name: then the same name counts as the same person.
+  With one single person the work goes on, and the page says "Not checked by a second person".
+- **Last day** of a person: after it the access ends at the next click. Never for oneself, and never for the last Admin.
+- **Sign-in of the company** (`signin.py`): Microsoft with one fixed organisation, Google with named domains, others over OpenID Connect. The
+  server does not start with a setting that lets strangers in. Known by the ID of the service, never by an address. The first Admin enters
+  the setup code from the log.
+- **Audit log** (`auditlog.py`): numbered, sealed, one save with the change.
+- Not built yet: sign-in with e-mail and password, and a page to set up the sign-in of the company. Today that is done in the settings of the
+  server.
+
 > **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-20  
 > Implementation record.  
 > Since v3 an installation without sign-in has one Administrator with full access (12-v5.md §6); the roles below apply with SSO.
