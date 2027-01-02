@@ -98,7 +98,7 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
     r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/records/policies"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/records/policies?scenario=negative")
     prof = storage.policy_get()
-    assert prof["security"]["encryption"] == "No" and prof["profile"]["sectors"] == ["education"]
+    assert prof["rights"]["nomination"] == "No" and prof["profile"]["sectors"] == ["education"]
     assert "Negative scenario loaded" in c.get(r.headers["location"]).text
 
 

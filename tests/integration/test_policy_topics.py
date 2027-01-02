@@ -511,7 +511,7 @@ def test_the_example_of_one_page_keeps_a_topic_with_facts(shop):
 def test_the_demo_of_a_database_leaves_own_facts_alone(shop):
     post(shop, "requests", reply_days="14")
     with storage.together() as conn:
-        assert demo_db._records(conn, "negative", "Priya", "default") is False
+        assert demo_db._records(conn, "negative", "", "Priya", "default") is None
     assert storage.policy_get()["contacts"]["response_days"] == 14 and not storage.register_rows()
 
 

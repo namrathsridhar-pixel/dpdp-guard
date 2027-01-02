@@ -12,11 +12,11 @@
 <button type="button" class="btn-link" data-close aria-label="Close">✕</button></div>
 <div class="panel-b">
 {% if demo_mode %}
-<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and policies with the scenario's answers. Continue?">
+<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and policies with those of the scenario. Remove demo data brings your entries and answers back. Continue?">
 <input type="hidden" name="back" value="/{{ part }}">
 <div class="demo-opts" role="radiogroup" aria-label="Scenario">
-<label class="demo-opt"><input type="radio" name="scenario" value="positive" checked><span><b>Positive: well-protected organisation</b><span class="xs muted">Every type declared, every policy answer Yes, identifiers tokenised or hashed, nothing kept too long, vendors under contract. The checks should pass.</span></span></label>
-<label class="demo-opt"><input type="radio" name="scenario" value="negative"><span><b>Negative: organisation with gaps</b><span class="xs muted">Readable card, Aadhaar and phone numbers (also in logs), overdue rows, messages after withdrawal, undeclared data and honest No answers in the policies. The checks should fail.</span></span></label>
+<label class="demo-opt"><input type="radio" name="scenario" value="positive" checked><span><b>Positive: well-protected organisation</b><span class="xs muted">Every type of data stands in an activity, every policy has its facts, identifiers are tokenised or hashed, nothing is kept too long, and all vendors have a contract.</span></span></label>
+<label class="demo-opt"><input type="radio" name="scenario" value="negative"><span><b>Negative: organisation with gaps</b><span class="xs muted">Readable card, Aadhaar and phone numbers (also in logs), overdue rows, messages after withdrawal, data that no activity names, a vendor without a contract, and honest "Not yet" answers in the policies.</span></span></label>
 </div>
 <p class="xs muted" style="margin:10px 0 0">Fills the data register and the policies, and adds the scenario's database as an organisation source.</p>
 <div class="demo-run"><label class="small"><input type="checkbox" name="scan" value="1" checked> Scan the scenario's database now (about 340,000 rows)</label>

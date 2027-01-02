@@ -74,7 +74,7 @@ def _run(scenario, actor, org_id, records):
 
 def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = True) -> dict:
     """Build the data, start the server, fill it and save it as a source. Returns what the page shows."""
-    from . import demo, demo_data, storage, vault
+    from . import demo, demo_company, demo_data, scenario_records, storage, vault
 
     t0 = time.monotonic()
     file = scenarios.ensure_database(scenario)
@@ -93,6 +93,7 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         where = "Built-in database file"
         settings = {"db_kind": "sqlite", "host": "", "port": "", "database": file.name, "user": ""}
         target, secret = f"sqlite:///{file.name}", None
+    page = scenario_records.notice_page() if records and scenario == "positive" else ""
     with storage.together() as conn:  # the source, the host and the entries: all of it, or nothing
         if secret:
             demo_data.put_host(conn, HOST_NOTE, actor, org_id)
@@ -100,8 +101,10 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         old = next((s for s in known if json.loads(s["settings"] or "{}").get("demo_db") == scenario), None)
         sid = demo_data.put_source(conn, NAMES[scenario], target, settings | link, actor, secret, org_id, old)
         demo.give_to_team(conn, sid, actor, org_id)
-        filled = _records(conn, scenario, actor, org_id) if records else False
+        filled = _records(conn, scenario, sid, actor, org_id, page) if records else None
         storage.audit_put(conn, actor, "demo.database", NAMES[scenario], where)
+    if filled:
+        demo_company.read_notices(filled["read"], org_id)
     tables, rows = _size(file)
     shown = {k: settings[k] for k in ("db_kind", "host", "port", "database", "user")}
     if not secret:  # a file has no server or user: say what stands in for them
@@ -115,7 +118,7 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         "rows": rows,
         "note": note,
         "remove": "Remove demo data",  # the page writes its button only now: before, there was nothing to remove
-        "records": filled,
+        "records": filled is not None,
         "seconds": round(time.monotonic() - t0, 1),
     }
 
@@ -127,27 +130,34 @@ def _size(file: Path) -> tuple[int, int]:
     return n, scenarios.rows_in(file)
 
 
-def _records(conn, scenario, actor, org_id) -> bool:
-    """Fill the data register and the DPDP questionnaire to match, only when they are empty or hold the other scenario's
-    demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
-    demo's own register rows still make way."""
-    from . import activities, demo_data, storage, topics
+def _records(conn, scenario, system, actor, org_id, link="") -> dict | None:
+    """Fill the data register and the policies to match, only when they are empty or hold the other scenario. Anything a
+    person entered is left alone, and then the answer is None. A policy changed during a demo keeps its facts, while the rest
+    of the demo makes way."""
+    from . import demo_data, scenario_records, storage
 
-    if activities._read(conn, org_id):  # the register in its new form: nothing is put beside it
-        return False
+    loads, ours = storage.demo_loads(conn, org_id), scenario_records.names()
+    was = {(x["kind"], x["item"]): x["loaded"] for x in loads}
+    untouched = lambda kind, item, now: bool(was.get((kind, item))) and demo_data._same(kind, now, was[(kind, item)])
+    have = [(k, i, now) for k, all_ in demo_data._records(conn, org_id).items() for i, now in all_.items()]
+    if any((k, now["name"]) not in ours or not untouched(k, i, now) for k, i, now in have):
+        return None  # records of a person, or of the school
     plain = lambda rows: sorted(tuple(str(r.get(k) or "") for k in scenarios._KEYS) for r in rows)
     same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
     mine = storage.as_it_stands(conn, "data_register", org_id)
-    policy = {r["section"]: json.loads(r["value"]) for r in storage.as_it_stands(conn, "policy_profile", org_id)}
     if mine and plain(mine) not in [plain(scenarios.register_rows(s)) for s in scenarios.SCENARIOS]:
-        return False
-    edited = policy and not any(all(same(v, p.get(k)) for k, v in policy.items()) for p in scenarios.POLICY.values())
-    edited = edited or any(x["facts"] for x in topics._rows(conn, org_id).values())
-    if edited and not mine:
-        return False
-    answers = {} if edited else scenarios.POLICY[scenario]
-    demo_data.fill(conn, scenarios.register_rows(scenario), answers, actor, org_id)
-    return True
+        return None
+    rows = {r["section"]: r for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+    said = {k: json.loads(r["value"]) for k, r in rows.items()}
+    demo_says = lambda k, v: (
+        untouched("policy", k, rows[k]) or any(same(v, p.get(k)) for p in scenarios.POLICY.values())
+    )
+    edited = {k for k, v in said.items() if not demo_says(k, v)}
+    facts = demo_data._facts(conn, org_id)
+    changed = {k for k, v in facts.items() if not untouched(demo_data.FACTS, k, v)}
+    if (edited or changed) and not (have or mine):
+        return None
+    return scenario_records.put(conn, scenario, system, actor, org_id, keep=(edited, changed), link=link)
 
 
 # ---------------------------------------------------------------- the private server

@@ -190,54 +190,71 @@ def _systems(conn, org_id: str) -> list[str]:
 def load_register(actor: str, org_id: str = "default", link: str = "") -> dict:
     """The notices, the vendors and the activities, in one save. One with the same name that is there already stays.
     link: the page with version 2 of the notice. It is opened and read, as with the button "Open and read it"."""
-    added = kept = 0
-    read = []
     with storage.together() as conn:
         systems = _systems(conn, org_id)
-        remember = lambda kind, item, body: demo_data.remember(conn, kind, item, body, actor, org_id)
-        newest = ""
-        known = {(n["name"], n["version"]): n["id"] for n in notices._read(conn, org_id)}
-        for body, file in company_notices(link):
-            if there := known.get((body["name"], body["version"])):
-                newest, kept = there, kept + 1
-                continue
-            newest = notices.put(conn, body, actor, org_id, file=file)
-            remember(
-                "notice", newest, next(notices.said_only(n) for n in notices._read(conn, org_id) if n["id"] == newest)
-            )
-            read.append((newest, file, body["link"]))
-            added += 1
-        ids = {}
-        known = {v["name"]: v["id"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]}
-        for key, body in company_vendors().items():
-            if there := known.get(body["name"]):
-                ids[key], kept = there, kept + 1
-                continue
-            ids[key] = vendors.put(conn, body, actor, org_id)
-            remember(
-                "vendor",
-                ids[key],
-                next(vendors.said_only(v) for v in vendors._read(conn, org_id) if v["id"] == ids[key]),
-            )
-            added += 1
-        names = {activities.title(a) for a in activities._read(conn, org_id)}
-        email = next(mail for sub, _, mail, _ in demo.PEOPLE if sub == "demo-dpo")
-        who = conn.execute("SELECT id FROM users WHERE org_id=? AND email=?", (org_id, email)).fetchone()
-        for body in company_activities(ids, newest, systems, who[0] if who else ""):
-            if body["name"] in names:
-                kept += 1
-                continue
-            aid = activities.put(conn, body, actor, org_id)
-            (new,) = activities._read(conn, org_id, aid)
-            remember("activity", aid, activities.said_only(new))
-            added += 1
-        storage.audit_put(conn, actor, "register.demo_data", org_id, f"{added} loaded, {kept} kept")
-    for nid, (name, media, data), page in read:  # the text is really read, as when a person gives the file or the link
+        who = privacy_officer(conn, org_id)
+        made = lambda ids, newest: company_activities(ids, newest, systems, who)
+        done = put_records(conn, company_notices(link), company_vendors(), made, actor, org_id)
+        said = f"{done['added']} loaded, {done['kept']} kept"
+        storage.audit_put(conn, actor, "register.demo_data", org_id, said)
+    read_notices(done["read"], org_id)
+    return {k: done[k] for k in ("added", "kept")}
+
+
+def privacy_officer(conn, org_id: str) -> str:
+    """The ID of Priya, when the people of the demo are there."""
+    email = next(mail for sub, _, mail, _ in demo.PEOPLE if sub == "demo-dpo")
+    who = conn.execute("SELECT id FROM users WHERE org_id=? AND email=?", (org_id, email)).fetchone()
+    return who[0] if who else ""
+
+
+def put_records(conn, given: list, companies: dict[str, dict], made, actor: str, org_id: str) -> dict:
+    """Load records inside storage.together(), and remember them for "Remove demo data". given: the notices, each with its
+    file, the older one first. companies: {short name: vendor}. made: the activities, from ({short name: ID of the vendor}, ID
+    of the newest notice). "read" in the answer is for read_notices(), after the save."""
+    added = kept = 0
+    read = []
+    remember = lambda kind, item, body: demo_data.remember(conn, kind, item, body, actor, org_id)
+    newest = ""
+    known = {(n["name"], n["version"]): n["id"] for n in notices._read(conn, org_id)}
+    for body, file in given:
+        if there := known.get((body["name"], body["version"])):
+            newest, kept = there, kept + 1
+            continue
+        newest = notices.put(conn, body, actor, org_id, file=file)
+        remember("notice", newest, next(notices.said_only(n) for n in notices._read(conn, org_id) if n["id"] == newest))
+        read.append((newest, file, body["link"]))
+        added += 1
+    ids = {}
+    known = {v["name"]: v["id"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]}
+    for key, body in companies.items():
+        if there := known.get(body["name"]):
+            ids[key], kept = there, kept + 1
+            continue
+        ids[key] = vendors.put(conn, body, actor, org_id)
+        remember(
+            "vendor", ids[key], next(vendors.said_only(v) for v in vendors._read(conn, org_id) if v["id"] == ids[key])
+        )
+        added += 1
+    names = {activities.title(a) for a in activities._read(conn, org_id)}
+    for body in made(ids, newest):
+        if body["name"] in names:
+            kept += 1
+            continue
+        aid = activities.put(conn, body, actor, org_id)
+        (new,) = activities._read(conn, org_id, aid)
+        remember("activity", aid, activities.said_only(new))
+        added += 1
+    return {"added": added, "kept": kept, "read": read}
+
+
+def read_notices(read: list, org_id: str) -> None:
+    """The text is really read, as when a person gives the file or the link."""
+    for nid, (name, media, data), page in read:
         what = notices.read_link(page) if page else {}
         if what.get("state") != "done":
             what = notices.read_file(name, data, media)
         notices.found(nid, what, org_id)
-    return {"added": added, "kept": kept}
 
 
 def load_policies(actor: str, org_id: str = "default", replace: bool = False) -> dict:

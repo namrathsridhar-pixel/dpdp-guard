@@ -203,6 +203,16 @@ def fill(conn, rows: list[dict], answers: dict, actor: str, org_id: str):
         put_answer(conn, section, value, actor, org_id)
 
 
+def clear_answers(conn, sections, actor: str, org_id: str):
+    """Another demo says these things in the facts of the policies. The older answers make way, each kept as it stood."""
+    rows = {r["section"]: _answer(r) for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+    for section in [s for s in sections if s in rows]:
+        before = _first(conn, storage.demo_loads(conn, org_id), "policy", section, rows[section])
+        storage.policy_restore(conn, section, None, org_id)
+        if before:
+            storage.demo_load_add(conn, "policy", section, None, before, actor, org_id)
+
+
 _AS_SAVED = ("name", "target", "settings", "version")
 _AS_SEEDED = (*_AS_SAVED, "owner_name", "owner_team", "product_id", "every", "enabled")
 
@@ -299,6 +309,7 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
     own = {**_records(conn, org_id), FACTS: _facts(conn, org_id), CASE: _cases(conn, org_id)}
     w["records"], w["facts"] = [], []
 
+    w["vendors"] = any(x["item"] == "processors" and x["loaded"] for x in loads)  # the demo wrote a list of its own
     ours, stays, back = {x["item"] for x in loads if x["kind"] == "register"}, set(), set()
 
     def put_back(before, at=0.0):
@@ -333,6 +344,8 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
         elif kind in (*RECORDS, CASE) and now:
             own[kind].pop(item)
             w["records"].append({"kind": kind, "item": item, "name": _called(now)})
+        elif kind == "policy" and not x["loaded"] and item in answers:
+            w["newer"] += 1  # the demo only took the older answers away, and a person gave new ones since: they stay
         elif kind == "policy" and x["before"]:
             answers[item] = x["before"]
         elif kind == "policy":
@@ -596,7 +609,8 @@ def remove(actor: str, org_id: str = "default", what: str = "all", changed=(), l
                 _drop(conn, x["kind"], x["item"], actor, org_id)
             for section, row in w["put_policy"].items():
                 storage.policy_restore(conn, section, row, org_id)
-            vendors.forget(conn, org_id)
+            if w["vendors"]:
+                vendors.forget(conn, org_id)
             for host in w["hosts"]:
                 conn.execute("DELETE FROM db_hosts WHERE host=?", (host,))
             for load_id in w["close"]:

@@ -89,3 +89,22 @@ def older_demo(part: str, actor: str = "asha", org: str = "default", replace: bo
                 if section not in said or replace:
                     demo_data.put_answer(conn, section, value, actor, org)
         storage.audit_put(conn, actor, f"{part}.demo_data", org, "loaded")
+
+
+def older_scenario(kind: str, actor: str = "asha", org: str = "default", way: str = "scenario") -> dict:
+    """Load a scenario ("positive" or "negative") as the app did until 2 January 2027: one entry for each type of data, and
+    the long questionnaire. An app that was updated can still hold it. Today's ways are scenarios.load and demo_db.prepare
+    (way="database")."""
+    from dpdp_guard import demo_data, demo_db, scenarios, storage
+
+    path = scenarios.ensure_database(kind)
+    name = scenarios.SCENARIOS[kind]["source"] if way == "scenario" else demo_db.NAMES[kind]
+    settings = {"db_kind": "sqlite", "database": path.name, "host": "", "port": "", "user": "", "consent_links": [scenarios.CONSENT_LINK]}  # fmt: skip
+    settings |= {"demo_db": kind} if way == "database" else {}
+    with storage.together() as conn:
+        demo_data.fill(conn, scenarios.register_rows(kind), scenarios.POLICY[kind], actor, org)
+        have = storage.as_it_stands(conn, "sources", org)
+        old = next((s for s in have if s["target"] == f"sqlite:///{path.name}"), None)
+        sid = demo_data.put_source(conn, name, f"sqlite:///{path.name}", settings, actor, None, org, old)
+        storage.audit_put(conn, actor, f"demo.{way}", kind, "loaded")
+    return {"source_id": sid}

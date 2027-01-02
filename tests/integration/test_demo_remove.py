@@ -6,7 +6,7 @@ import threading
 import uuid
 
 import pytest
-from helpers import as_user, member, older_demo
+from helpers import as_user, member, older_demo, older_scenario
 
 from dpdp_guard import demo, demo_data, demo_db, scenarios
 
@@ -68,6 +68,8 @@ LOADS = {
     "older register, replace": lambda org="default": older_demo("register", "asha", org, replace=True),
     "older policy": lambda org="default": older_demo("policy", "asha", org),
     "older policy, replace": lambda org="default": older_demo("policy", "asha", org, replace=True),
+    "older scenario": lambda org="default": older_scenario("negative", "asha", org),
+    "older database": lambda org="default": older_scenario("negative", "asha", org, "database"),
     "scenario": lambda org="default": scenarios.load("negative", "asha", org),
     "database": lambda org="default": demo_db.prepare("negative", "asha", org),
 }
@@ -165,7 +167,7 @@ def test_a_demo_over_a_demo_keeps_what_the_owner_had_first(store, first, second)
 
 def test_the_history_and_the_audit_log_only_grow(store):
     own(store)
-    LOADS["scenario"]()
+    LOADS["older scenario"]()
     count = lambda t: [tuple(r) for r in store.db().execute(f"SELECT * FROM {t} ORDER BY rowid")]
     was = {t: count(t) for t in ("audit", "register_history", "policy_history")}
     demo_data.remove("asha")
@@ -179,7 +181,7 @@ def test_the_history_and_the_audit_log_only_grow(store):
 def test_an_entry_that_a_person_changed_stays_unless_it_is_ticked(store):
     own(store)
     before = content(store)
-    LOADS["scenario"]()
+    LOADS["older scenario"]()
     rows = {r["category"]: r for r in store.register_rows()}
     store.register_save({**rows["EMAIL"], "purpose": "Changed by us"}, "vera", "default", rows["EMAIL"]["id"])
     store.policy_save("breach", {**store.policy_get()["breach"], "owner": "Our own owner"}, "vera")
@@ -208,7 +210,7 @@ def test_a_tick_counts_only_for_the_text_the_person_saw(store):
 
 def test_an_own_entry_written_later_stays_and_is_not_overwritten(store):
     own(store)
-    LOADS["scenario"]()
+    LOADS["older scenario"]()
     mail = next(r for r in store.register_rows() if r["category"] == "EMAIL")
     store.register_delete(mail["id"], "vera")
     new = store.register_save({**OWN, "purpose": "Written after the demo"}, "vera")
@@ -418,7 +420,7 @@ def forget(storage):
     storage._exec("DELETE FROM demo_loads")
 
 
-@pytest.mark.parametrize("way", ["older register", "older policy", "scenario", "database"])
+@pytest.mark.parametrize("way", ["older register", "older policy", "older scenario", "older database"])
 def test_older_demo_data_is_named_but_stays_until_it_is_ticked(store, way):
     before = content(store)
     LOADS[way]()
@@ -453,7 +455,7 @@ def test_the_entry_before_an_older_demo_comes_back_only_when_it_is_clear(store):
     assert now["EMAIL"] == rows["EMAIL"] and store.policy_get()["contacts"] == OURS
     assert store.policy_get()["_meta"]["contacts"]["by"] == "vera"
 
-    LOADS["scenario"]()  # deleted and written again: nobody can be sure which entry belongs where
+    LOADS["older scenario"]()  # deleted and written again: nobody can be sure which entry belongs where
     forget(store)
     p = demo_data.plan()
     said = {x["name"]: x["earlier"] for x in p["looks"]}
@@ -575,7 +577,7 @@ def test_the_dialog_says_what_will_happen_with_the_right_numbers(env, store):
     c = as_user(env, people(env)["both"])
     own(store)
     sid = LOADS["database"]()["source_id"]  # the register holds own entries, so only the source is loaded
-    LOADS["scenario"]()
+    LOADS["older scenario"]()
     scan_of(store, sid)
     rows = {r["category"]: r for r in store.register_rows()}
     for kind in ("PHONE", "EMAIL"):
@@ -636,12 +638,12 @@ def test_the_way_back_is_never_another_site(env, store):
 def test_what_was_loaded_is_kept_as_plain_content_without_a_password(server):
     LOADS["database"]()
     rows = [dict(r) for r in server.db().execute("SELECT * FROM demo_loads")]
-    assert {r["kind"] for r in rows} == {"register", "policy", "source", "host"}
-    assert (
-        all(json.loads(r["loaded"]) for r in rows)
-        and "secret" not in json.dumps(rows)
-        and "password" not in json.dumps(rows)
-    )
+    assert {r["kind"] for r in rows} == {"activity", "vendor", "notice", "facts", "policy", "source", "host"}
+    assert all(json.loads(r["loaded"]) for r in rows) and "password" not in json.dumps(rows)
+    # a fact of the security policy is called "secret": who checks whether a question of the Government must stay secret
+    assert "secret" not in json.dumps([r for r in rows if r["kind"] != "facts"])
+    sealed = server.db().execute("SELECT secret FROM sources WHERE secret IS NOT NULL").fetchone()[0]
+    assert sealed and sealed not in json.dumps(rows)
 
 
 def test_a_seeded_source_that_was_shared_with_a_real_person_stays(store):

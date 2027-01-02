@@ -1,8 +1,8 @@
 """Demo scenarios: one organisation that handles personal data well (positive) and one that does not (negative).
 
-Each scenario is a complete, consistent set: a SQLite database of about 340,000 synthetic rows, a data register where
-every entry is complete, and a DPDP questionnaire. Loading a scenario replaces the register and policy with the scenario's
-own, registers its database as a saved source and (optionally) starts a database scan, so the result can be seen live:
+Each scenario is a complete, consistent set: a SQLite database of about 340,000 synthetic rows, and the records of
+scenario_records.py: activities, vendors, a notice and the facts of the policies. Loading a scenario replaces the register and
+the policies with its own, registers its database as a saved source and (optionally) starts a database scan, so the result can be seen live:
 
     positive  every type found is declared, identifiers are tokenised or hashed, nothing is kept past its retention
               period, nothing is used after consent was withdrawn, processors are under contract  -> checks pass
@@ -308,7 +308,9 @@ def rows_in(path: Path) -> int:
         con.close()
 
 
-# ---------------------------------------------------------------- register and policy (every entry complete)
+# ---------------------------------------------------------------- register and policy, in the older form
+# Nothing loads this any more: scenario_records.py has the same story in activities, vendors, a notice and facts. An app that was
+# updated can still hold it, and "Remove demo data" knows it by these words.
 _KEYS = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
 REGISTER = {
     "positive": [
@@ -538,9 +540,9 @@ def ensure_database(scenario: str) -> Path:
 
 
 def load(scenario: str, actor: str, org_id: str = "default") -> dict:
-    """Replace the data register and DPDP questionnaire with the scenario's, and register its database as a saved source.
+    """Replace the data register and the policies with the scenario's (scenario_records.py), and save its database as a source.
     The audit log and the histories record it as any other change, and demo_data keeps what stood there before."""
-    from . import demo, demo_data, storage
+    from . import demo, demo_company, demo_data, scenario_records, storage
 
     if scenario not in SCENARIOS:
         raise ValueError(scenario)
@@ -557,15 +559,17 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
         "consent_links": [CONSENT_LINK],
     }
     others = {f"sqlite:///{db_file(s).name}" for s in SCENARIOS if s != scenario}
+    link = scenario_records.notice_page() if scenario == "positive" else ""
     with storage.together() as conn:  # all of it, or nothing
-        demo_data.fill(conn, register_rows(scenario), POLICY[scenario], actor, org_id)
         have = storage.as_it_stands(conn, "sources", org_id)
         old = next((s for s in have if s["target"] == target), None)
         sid = demo_data.put_source(conn, name, target, settings, actor, None, org_id, old)
         demo.give_to_team(conn, sid, actor, org_id)
+        done = scenario_records.put(conn, scenario, sid, actor, org_id, link=link)
         for src in have:  # one scenario at a time: the other one's database is switched off
             if src["target"] in others and src["enabled"]:
                 storage.source_switch(conn, src["id"], False, actor, org_id)
-        said = f"{len(REGISTER[scenario])} register entries, policy, source {name}"
+        said = f"{done['added']} records, policies, source {name}"
         storage.audit_put(conn, actor, "demo.scenario", scenario, said)
+    demo_company.read_notices(done["read"], org_id)
     return {"source_id": sid, "rows": rows_in(path), "seconds": round(time.monotonic() - t0, 1)}

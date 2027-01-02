@@ -116,11 +116,14 @@ your own entries back, and `-Reset` brings the school back.
 | | Positive: well-protected organisation | Negative: organisation with gaps |
 |---|---|---|
 | Database (about 340,000 rows) | Identifiers tokenised or hashed, nothing overdue, nothing after withdrawal | Readable card, Aadhaar, PAN, bank and UPI numbers, phone numbers in logs, scanned IDs, an OTP column, overdue rows, 4,656 messages after withdrawal, a child flag with no parental consent |
-| Data register | Every type declared | Aadhaar, card, PAN, bank, UPI and child data held but not declared |
-| Policies | Every answer Yes | Honest No answers: notice languages, withdrawal, nomination, encryption, erasure, vendor contracts |
+| Data register | 7 activities, all complete, 4 vendors with contracts, a notice that people who agreed earlier got | 6 activities. Aadhaar, card, PAN, bank, UPI and child data are held, and no activity names them. One activity has no notice |
+| Policies | All five with their facts | Not yet: use stops when consent is taken back, people name another person, data is deleted, somebody leads a breach. A complaint is answered after 120 days. One vendor has no contract, and one contract asks for no safeguards |
+| Left open | One question: whether the notice is a text of its own in plain words. No page of the app asks it yet | The language of the notice, and where people take consent back. The scan shows that numbers are not encrypted |
+| Open issues after the scan | 1 needs review | 43: 23 to fix, 20 need review |
 | Scan of the database | 0 to fix, 0 need review, 3 checks passed, 4 not checked, in about 20 seconds | 7 to fix, 6 need review, in about 15 seconds |
 
-The entries of a scenario come from the older form of the register. The page says so and asks for a look at them.
+A scenario fills the same pages as the school: activities, vendors, a notice and the facts of the policies. An app that still holds
+a scenario from before 3 January 2027 keeps it, and **Remove demo data** takes it away as before.
 
 **Or fill only this page with the Academy example** loads the records of the school into one page and keeps what you wrote.
 

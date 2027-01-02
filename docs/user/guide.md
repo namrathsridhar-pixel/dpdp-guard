@@ -287,12 +287,12 @@ same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPD
 
 Press **Load demo data** (top-right on the Data register or Policies) and pick a scenario:
 
-- **Positive:** a well-protected organisation. Every policy answer is Yes; the database scan should meet every
-  area.
+- **Positive:** a well-protected organisation. Every type of data stands in an activity, every policy has its facts, and the scan of
+  its database finds nothing.
 - **Negative:** an organisation with gaps: readable card, Aadhaar, PAN and bank numbers, phone numbers in logs, overdue rows,
-  messages after withdrawal and honest No answers. The checks should fail.
+  messages after withdrawal, a vendor without a contract and honest "Not yet" answers.
 
-Each scenario fills the register and the policies, and adds its database (about 340,000 synthetic rows) as
+Each scenario fills the register (activities, vendors, a notice) and the policies, and adds its database (about 340,000 synthetic rows) as
 an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
 with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
 

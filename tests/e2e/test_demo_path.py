@@ -142,13 +142,11 @@ def test_the_demo_from_the_first_page_to_the_evidence_pack(site, width, story):
         priya.page.wait_for_function("n => +document.querySelector('#duties .pf-n b').innerText !== n", arg=before)
         assert 0 < count() <= 62
 
-        # 5: the register. The older entries of a scenario became activities that wait for a look: one click shows them
+        # 5: the register, in the same form for both stories
         register = priya.look("/records/register")
         if story == "scenario":
-            assert "They count as before" in register
-            priya.page.get_by_role("link", name="Look at them").click()
-            register = priya.look()
-            assert "Course updates" in register or "Enrol" in register, register
+            assert "Course updates" in register and "They count as before" not in register
+            assert "No contract" in priya.look("/records/vendors")
         else:
             assert "Issue certificates" in register and "How long is missing" in register
             assert "Contract ends in 20 days" in priya.look("/records/vendors")
