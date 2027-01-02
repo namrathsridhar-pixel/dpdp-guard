@@ -1,10 +1,9 @@
-"""v3 §2.8: the data register and policy profile start empty. "Load demo data" fills the Academy values after a
-confirm dialog, never replaces what is already saved without a second confirmation, and saving keeps the audit log
-and the policy version history."""
+"""The data register and the policies start empty. "Load demo data" fills them with the records of the demo company after
+a question, never replaces what is already saved without a second one, and saving keeps the audit log and the history."""
 
 from helpers import as_user, member, older
 
-from dpdp_guard import demo, policy
+from dpdp_guard import activities, demo_data, notices, policy, topics, vendors
 
 
 def test_pages_start_empty_and_offer_load_demo_data(env, monkeypatch):
@@ -26,32 +25,24 @@ def test_load_demo_data_fills_and_save_persists(env):
     cm = member(storage, "cm", ["compliance_manager"])
     c = as_user(env, cm["id"])
     r = c.post("/register/demo", follow_redirects=False)
-    assert r.status_code == 303 and "demo_added=12&demo_kept=0" in r.headers["location"]
-    assert {x["category"] for x in storage.register_rows()} == {x["category"] for x in demo.demo_register_rows()}
-    assert "12 entries loaded." in c.get(r.headers["location"]).text
+    assert r.status_code == 303 and "demo_added=14&demo_kept=0" in r.headers["location"]  # activities, vendors, notices
+    assert len(activities.every()) == 6 and len(vendors.every()) == 6 and len(notices.every()) == 2
+    assert "14 entries loaded." in c.get(r.headers["location"]).text
     r = c.post("/policy/demo", follow_redirects=False)
-    assert "demo_added=12&demo_kept=0" in r.headers["location"]  # the profile and every topic
+    assert "demo_added=6&demo_kept=0" in r.headers["location"]  # the profile and five topics
+    assert "6 topics loaded." in c.get(r.headers["location"]).text
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["dpo_name"] == "Priya Menon"
-    assert any(
-        "HelpDesk Cloud: No contract" in str(x["evidence"]) for x in policy.checks(prof)
-    )  # run on the demo values
+    assert any("Sahayo Helpdesk: No contract" in str(x["evidence"]) for x in policy.checks(prof))  # run on the demo
     actions = [a["action"] for a in storage.audit_log()]
-    assert "register.demo_data" in actions and "policy.demo_data" in actions and "policy.save" in actions
+    assert {"register.demo_data", "policy.demo_data", "activity.add", "vendor.add", "notice.add"} <= set(actions)
 
     # Save after loading persists, and the policy keeps the previous version
-    c.post("/records/policies/requests", data={"contact_name": "Asha Rao", "contact_email": "dpo@academy.example"})
+    form = {"contact_name": "Asha Rao", "contact_email": "dpo@academy.example"}
+    form["seen"] = topics.every()["requests"]["mark"]  # what the person saw on the page
+    c.post("/records/policies/requests", data=form)
     assert storage.policy_get()["contacts"]["dpo_name"] == "Asha Rao"
     assert "Asha Rao" in c.get("/records/policies?topic=requests").text.split('id="history"')[1]
-    c.post(
-        "/register",
-        data={
-            **{"category": "EMAIL", "purpose": "Sign-in only", "basis": "Consent (s.6)", "retention": "1 year"},
-            "rid": next(x["id"] for x in storage.register_rows() if x["category"] == "EMAIL"),
-        },
-    )
-    rows = {x["category"]: x for x in storage.register_rows()}
-    assert rows["EMAIL"]["purpose"] == "Sign-in only" and len(rows) == 12  # updated in place, not duplicated
 
 
 def test_load_demo_data_never_overwrites_without_asking(env):
@@ -63,23 +54,25 @@ def test_load_demo_data_never_overwrites_without_asking(env):
         "/register",
         data={"category": "EMAIL", "purpose": "Our own purpose", "basis": "Consent (s.6)", "retention": "2 years"},
     )
+    vendors.save({**vendors.named("Dakvani Mail"), "country": "Nepal"}, "cm")  # the same name as one of the demo
     older("contacts", dpo_name="Our DPO", dpo_email="dpo@ours.example")
     r = c.post("/register/demo", follow_redirects=False)
-    assert "demo_added=11&demo_kept=1" in r.headers["location"]
-    assert {x["category"]: x for x in storage.register_rows()}["EMAIL"]["purpose"] == "Our own purpose"
+    assert "demo_added=13&demo_kept=1" in r.headers["location"]
+    assert "Our own purpose" in {x["purpose"] for x in storage.register_rows()}
+    assert {v["name"]: v["country"] for v in vendors.every()}["Dakvani Mail"] == "Nepal"
     html = c.get(r.headers["location"]).text
-    assert "1 already existed and was kept." in html and 'name="replace" value="1"' in html  # the second question
+    assert "1 already existed and was kept." in html and 'name="replace"' not in html  # nothing has to make way here
     r = c.post("/policy/demo", follow_redirects=False)
-    assert "demo_added=11&demo_kept=1" in r.headers["location"]
+    assert "demo_added=5&demo_kept=1" in r.headers["location"]
+    html = c.get(r.headers["location"]).text
+    assert 'name="replace" value="1"' in html  # the second question
     assert storage.policy_get()["contacts"]["dpo_name"] == "Our DPO"
 
-    # only an explicit, confirmed replace changes them; the policy history keeps the earlier version
-    c.post("/register/demo", data={"replace": "1"})
-    assert {x["category"]: x for x in storage.register_rows()}["EMAIL"]["purpose"].startswith("Course updates")
-    assert len(storage.register_rows()) == 12
+    # only an explicit, confirmed replace changes them; the older answers are still there and come back
     c.post("/policy/demo", data={"replace": "1"})
     assert storage.policy_get()["contacts"]["dpo_name"] == "Priya Menon"
-    assert any(h["section"] == "contacts" and h["updated_by"] for h in storage.policy_history())
+    demo_data.remove("cm", what="policy")
+    assert storage.policy_get()["contacts"]["dpo_name"] == "Our DPO"
 
 
 def test_only_editors_can_load_demo_data(env):

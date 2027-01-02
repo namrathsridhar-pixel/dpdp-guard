@@ -505,7 +505,7 @@ def test_a_demo_covers_own_facts_only_while_it_is_loaded(shop, monkeypatch):
 def test_the_example_of_one_page_keeps_a_topic_with_facts(shop):
     post(shop, "requests", reply_days="14")
     r = demo.load_demo_data("policy", "Priya")
-    assert r["kept"] == 2 and storage.policy_get()["contacts"]["response_days"] == 14
+    assert r["kept"] == 1 and storage.policy_get()["contacts"]["response_days"] == 14
 
 
 def test_the_demo_of_a_database_leaves_own_facts_alone(shop):

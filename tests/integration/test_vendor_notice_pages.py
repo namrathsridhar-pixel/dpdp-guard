@@ -8,14 +8,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, older_demo
 from test_activity_pages import CONSENT, WORK, Shop, fields, good, text
 
 from dpdp_guard import (
     activities,
     activity_file,
     activity_form,
-    demo,
     demo_data,
     notices,
     policy,
@@ -550,7 +549,7 @@ def test_remove_demo_data_takes_the_vendors_and_activities_of_the_demo(shop):
     mine = shop.c.post(VENDORS + "/new", data=vendor(name="My own vendor"))
     assert mine.status_code == 200
     for part in ("register", "policy"):
-        demo.load_demo_data(part, "Priya", replace=True)
+        older_demo(part, "Priya", replace=True)
     for p in activities.proposals(activities.waiting()):
         activities.confirm(p["ids"], activities._only_old(p), "Priya")
     for v in vendors.every():

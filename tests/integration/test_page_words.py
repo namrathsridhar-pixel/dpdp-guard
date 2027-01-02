@@ -81,15 +81,14 @@ def test_load_demo_data_says_what_is_replaced(env):
     _, _, storage = env
     member(storage, "owner", [])  # the first sign-in is the admin
     c = as_user(env, member(storage, "cm", ["compliance_manager"])["id"])
-    entry = {"purpose": "Orders", "basis": "Consent (s.6)", "retention": "3 years"}
-    c.post("/register", data={"category": "EMAIL", **entry})
-    assert "Replace my 1 entry with demo data" in c.post("/register/demo").text
-    for row in storage.register_rows():
-        storage.register_delete(row["id"], "cm")
-    for key in ("EMAIL", "PHONE"):
-        c.post("/register", data={"category": key, **entry})
-    page = c.post("/register/demo").text
-    assert "Replace my 2 entries with demo data" in page and "demo values" not in page
+    from dpdp_guard import demo_data, topics
+
+    topics.save("breach", {"leads": {"v": "Our own head"}}, "cm")
+    assert "Replace my 1 topic with demo data" in c.post("/policy/demo").text
+    demo_data.remove("cm")
+    topics.save("consent", {"stop_days": {"v": 3}}, "cm")
+    page = c.post("/policy/demo").text
+    assert "Replace my 2 topics with demo data" in page and "demo values" not in page
 
 
 OLD_NAME = re.compile(r"policy[\s\u00a0]+profile", re.I)

@@ -6,7 +6,7 @@ import threading
 import uuid
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, older_demo
 
 from dpdp_guard import demo, demo_data, demo_db, scenarios
 
@@ -26,7 +26,15 @@ def store(env, monkeypatch):
 
 def content(storage) -> dict:
     """Every table except the ones that only ever grow: audit, history and the list of demo loads."""
-    grows = {"audit", "audit_head", "register_history", "policy_history", "demo_loads", "sqlite_sequence"}
+    grows = {
+        "audit",
+        "audit_head",
+        "register_history",
+        "policy_history",
+        "demo_loads",
+        "records_history",
+        "sqlite_sequence",
+    }
     tables = [r[0] for r in storage.db().execute("SELECT name FROM sqlite_master WHERE type='table'")]
     rows = lambda t: sorted(repr(tuple(r)) for r in storage.db().execute(f"SELECT * FROM {t}"))
     return {t: rows(t) for t in tables if t not in grows}
@@ -56,6 +64,10 @@ LOADS = {
     "register, replace": lambda org="default": demo.load_demo_data("register", "asha", org, replace=True),
     "policy": lambda org="default": demo.load_demo_data("policy", "asha", org),
     "policy, replace": lambda org="default": demo.load_demo_data("policy", "asha", org, replace=True),
+    "older register": lambda org="default": older_demo("register", "asha", org),
+    "older register, replace": lambda org="default": older_demo("register", "asha", org, replace=True),
+    "older policy": lambda org="default": older_demo("policy", "asha", org),
+    "older policy, replace": lambda org="default": older_demo("policy", "asha", org, replace=True),
     "scenario": lambda org="default": scenarios.load("negative", "asha", org),
     "database": lambda org="default": demo_db.prepare("negative", "asha", org),
 }
@@ -185,7 +197,7 @@ def test_an_entry_that_a_person_changed_stays_unless_it_is_ticked(store):
 
 def test_a_tick_counts_only_for_the_text_the_person_saw(store):
     """Somebody changes the entry again while the dialog is open: the new text was never shown, so it stays."""
-    LOADS["register"]()
+    LOADS["older register"]()
     row = store.register_rows()[0]
     store.register_save({**row, "purpose": "One"}, "vera", "default", row["id"])
     seen = [x["key"] for x in demo_data.plan()["changed"]]
@@ -210,7 +222,7 @@ def test_an_own_entry_written_later_stays_and_is_not_overwritten(store):
 def test_own_answers_that_are_the_same_as_the_demo_are_not_taken_for_demo_data(store):
     store.policy_save("protection", {"stricter": "No"}, "vera")
     before = content(store)
-    LOADS["policy, replace"]()
+    LOADS["older policy, replace"]()
     demo_data.remove("asha")
     assert content(store) == before
 
@@ -406,7 +418,7 @@ def forget(storage):
     storage._exec("DELETE FROM demo_loads")
 
 
-@pytest.mark.parametrize("way", ["register", "policy", "scenario", "database"])
+@pytest.mark.parametrize("way", ["older register", "older policy", "scenario", "database"])
 def test_older_demo_data_is_named_but_stays_until_it_is_ticked(store, way):
     before = content(store)
     LOADS[way]()
@@ -421,7 +433,7 @@ def test_older_demo_data_is_named_but_stays_until_it_is_ticked(store, way):
 
 
 def test_older_demo_data_must_be_exactly_the_same(store):
-    LOADS["register"]()
+    LOADS["older register"]()
     row = store.register_rows()[0]
     store.register_save({**row, "retention": row["retention"] + " "}, "vera", "default", row["id"])  # the same text
     store.register_save({**row, "retention": "9 years"}, "vera", "default", row["id"])
@@ -432,8 +444,8 @@ def test_older_demo_data_must_be_exactly_the_same(store):
 def test_the_entry_before_an_older_demo_comes_back_only_when_it_is_clear(store):
     own(store)
     rows = {r["category"]: r for r in store.register_rows()}
-    LOADS["register, replace"]()  # replaced in place: the history names the entry before
-    LOADS["policy, replace"]()
+    LOADS["older register, replace"]()  # replaced in place: the history names the entry before
+    LOADS["older policy, replace"]()
     forget(store)
     p = demo_data.plan()
     demo_data.remove("asha", looks=[x["key"] for x in p["looks"]])
@@ -451,7 +463,7 @@ def test_the_entry_before_an_older_demo_comes_back_only_when_it_is_clear(store):
 
 
 def test_a_new_demo_over_an_older_one_never_loses_an_entry(store):
-    LOADS["register"]()
+    LOADS["older register"]()
     forget(store)
     old = content(store)["data_register"]
     LOADS["scenario"]()
@@ -510,7 +522,7 @@ def test_the_command_asks_first(store, monkeypatch, capsys):
 
     from dpdp_guard import cli
 
-    LOADS["register"]()
+    LOADS["older register"]()
     row = store.register_rows()[0]
     store.register_save({**row, "purpose": "Changed by us"}, "vera", "default", row["id"])
     run = lambda *a: (monkeypatch.setattr(sys, "argv", ["dpdp-guard", "demo", "clear", *a]), cli.main())
@@ -555,7 +567,7 @@ def test_the_button_is_there_only_while_there_is_demo_data(env, store):
     for page in ("/home", "/prove"):
         assert "Remove demo data" not in c.get(page).text, page
     r = c.post("/demo/remove", data={"what": "all", "back": "/register"}, follow_redirects=True)
-    assert "Demo data removed" in r.text and "12 register entries" in r.text
+    assert "Demo data removed" in r.text and "6 activities, 6 vendors and 2 notices" in r.text
     assert "Remove demo data" not in r.text
 
 
@@ -579,7 +591,7 @@ def test_the_dialog_says_what_will_happen_with_the_right_numbers(env, store):
     ):
         assert words in text, words
     assert "1 demo database with 1 scan." in text and "2 demo entries that you changed" in text
-    assert "Email, Phone number" in text and "1 of your register entries and your answers in 1 step, which" in text
+    assert "Email, Phone number" in text and "1 of your register entries and your answers about 1 topic, which" in text
 
 
 def test_who_may_remove_what(env, store):

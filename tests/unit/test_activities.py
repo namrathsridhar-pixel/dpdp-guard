@@ -286,10 +286,12 @@ def test_the_step_makes_the_tables_and_changes_no_entry(tmp_path):
 
 # ---------------------------------------------------------------- the demo goes completely
 def test_remove_demo_data_takes_the_activities_of_the_demo_along(db):
+    from helpers import older_demo
+
     from dpdp_guard import demo_data
 
     mine = fill(db, [entry("PASSPORT", "Travel", WORK, "1 year")])
-    demo.load_demo_data("register", "Asha")
+    older_demo("register", "Asha")
     made = []
     for p in activities.proposals(activities.waiting()):
         made.append((p["purpose"], activities.confirm(p["ids"], activities._only_old(p), "Asha")))

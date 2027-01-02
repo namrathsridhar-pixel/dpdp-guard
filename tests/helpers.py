@@ -63,3 +63,29 @@ def every_issue(client, scan_id: str) -> str:
 
     links = dict.fromkeys(re.findall(r'href="(/issues/\w+)"', client.get(f"/scan/{scan_id}").text))
     return "".join(client.get(x).text for x in links)
+
+
+def older_demo(part: str, actor: str = "asha", org: str = "default", replace: bool = False):
+    """Load what the demo loaded until 2 January 2027: one entry for each type of data, and answers in thirteen steps.
+    An app that was updated can still hold it. Today's demo is demo.load_demo_data."""
+    from dpdp_guard import demo, demo_data, storage
+
+    with storage.together() as conn:
+        if part == "register":
+            have = {}
+            for r in storage.as_it_stands(conn, "data_register", org):
+                have.setdefault(r["category"], r)
+            for rec in demo.demo_register_rows():
+                now = have.get(rec["category"])
+                if now and (not replace or demo_data._fields(now) == demo_data._fields(rec)):
+                    continue
+                loads = storage.demo_loads(conn, org)
+                before = demo_data._first(conn, loads, "register", now["id"], demo_data._entry(now)) if now else None
+                rid = storage.register_put(conn, rec, actor, org, now and now["id"])
+                storage.demo_load_add(conn, "register", rid, demo_data._fields(rec), before, actor, org)
+        else:
+            said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org)}
+            for section, value in demo.POLICY.items():
+                if section not in said or replace:
+                    demo_data.put_answer(conn, section, value, actor, org)
+        storage.audit_put(conn, actor, f"{part}.demo_data", org, "loaded")

@@ -19,7 +19,7 @@ waiting: dict[str, dict] = {}  # the codes of the last minutes, in memory only
 router = APIRouter()
 
 
-class Address(BaseModel):
+class Who(BaseModel):
     email: str
 
 
@@ -37,8 +37,8 @@ def send_code(to: str, code: str):
 
 
 @router.post("/api/sign-in")
-def ask_for_code(body: Address, request: Request, session: Session = Depends(get_session)):
-    """The answer is the same for an address without an account, so nobody can find out who learns here."""
+def ask_for_code(body: Who, request: Request, session: Session = Depends(get_session)):
+    """The answer is the same for an e-mail without an account, so nobody can find out who learns here."""
     ticket = secrets.token_urlsafe(16)
     request.session["ticket"] = ticket
     learner = session.query(Learner).filter_by(email=body.email).first()

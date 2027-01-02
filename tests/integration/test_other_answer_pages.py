@@ -189,14 +189,16 @@ def test_the_demo_gives_the_note_back_and_sees_a_changed_one(cm):
     c, storage = cm
     c.post("/register", data=entry())
     before = [{k: r[k] for k in storage.REGISTER_FIELDS} for r in storage.register_rows()]
-    from dpdp_guard import demo, demo_data
+    from helpers import older_demo
 
-    demo.load_demo_data("register", "me", replace=True)
+    from dpdp_guard import demo_data
+
+    older_demo("register", "me", replace=True)
     assert next(r for r in storage.register_rows() if r["category"] == "EMAIL")["basis_note"] == ""
     demo_data.remove("me", what="register")
     assert [{k: r[k] for k in storage.REGISTER_FIELDS} for r in storage.register_rows()] == before
 
-    demo.load_demo_data("register", "me", replace=True)
+    older_demo("register", "me", replace=True)
     row = next(r for r in storage.register_rows() if r["category"] == "PHONE")
     storage.register_save({**row, "basis": "", "basis_note": BASIS}, "somebody", rid=row["id"])
     demo_data.remove("me", what="register")

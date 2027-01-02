@@ -11,12 +11,11 @@ What it creates:
   SQLite database (generated here: the "SQLite fallback"), and the saved PostgreSQL connection to the full Academy
   database on 127.0.0.1:55432 (its password is added by the owner in the app, or passed through an environment
   variable; it is never printed);
-- the breach plan document. The data register and DPDP questionnaire start empty (v3): "Load demo data" on each page
-  (or seed(demo_data=True)) fills 12 categories (some without retention, two undeclared on purpose), 6 processors,
-  contacts, the breach plan, consent purposes with notice versions, children's data and SDF status;
-- three historical scans per demo source, run through the real engine and back-dated, showing improvement.
+- the records (demo_company.py): six activities with their systems, six vendors, a notice in two versions, the facts of the
+  policies, two requests of people, a closed breach exercise and the breach plan. seed(demo_data=False) leaves them out;
+- two or three scans per demo source over the last two months, run through the real engine and back-dated.
 
-Re-running the seed is safe: it skips what exists, unless --reset is given (which only deletes the demo's own app
+Every day is counted from today. Re-running the seed is safe: it skips what exists, unless --reset is given (which only deletes the demo's own app
 database file, never a scanned database).
 """
 
@@ -58,7 +57,9 @@ SEEDED_BEFORE = [
     ("Learner portal API", r"demo:academy-portal")
 ]  # the name that an earlier demo gave to the learner app
 RESET = "This deletes everything in this database, also your own data."
-REGISTER = [  # 12 categories; ISSUED_ID and DEVICE_ID are left out on purpose (undeclared: shown by REG-001)
+# ---------------------------------------------------------------- what a demo before 2 January 2027 loaded
+# Only to recognise it in an app that still has it (demo_data._Older). The records of the demo are in demo_company.py now.
+REGISTER = [
     (
         "NAME",
         "Learner account and certificates",
@@ -151,6 +152,7 @@ PROCESSORS = [
         "categories": "Name, Email",
     },
 ]
+# ----------------------------------------------------------------
 CONSENT_LINK = {
     "consent_table": "consent_records",
     "subject": "official_id",
@@ -161,7 +163,7 @@ CONSENT_LINK = {
 }
 
 
-POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Load demo data")
+POLICY = {  # the answers of the thirteen steps
     "processors": PROCESSORS,
     "contacts": {
         "dpo_name": "Priya Menon",
@@ -250,45 +252,24 @@ POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Loa
 
 
 def demo_register_rows() -> list[dict]:
-    """The 12 Academy register rows (categories and purposes only, no personal values)."""
+    """The 12 rows of the older demo register (types of data and purposes only, no personal values)."""
     keys = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
     return [dict(zip(keys, row, strict=True)) for row in REGISTER if row[0] != "CREDENTIAL_FREE"]
 
 
 def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> dict:
-    """Fill the data register ("register") or the DPDP questionnaire ("policy") with the Academy demo values.
+    """Fill the data register ("register": activities, vendors and notices) or the policies ("policy": the profile and the
+    facts) with the records of the demo company (demo_company.py).
 
-    Entries that already exist are kept unless replace=True (the page asks first). The audit log and the histories record
-    it as any other save, and demo_data keeps what stood there before, all in one save."""
-    from . import demo_data, storage, topics
+    What is there already is kept. replace=True replaces the answers of the policies (the page asks first). The audit log
+    and the histories record it as any other save, and demo_data keeps what stood there before."""
+    from . import demo_company
 
-    if part not in ("register", "policy"):
-        raise ValueError(part)
-    added = kept = 0
-    with storage.together() as conn:
-        if part == "register":
-            have: dict[str, dict] = {}  # of several uses of one type the first makes way, the others stay
-            for r in storage.as_it_stands(conn, "data_register", org_id):
-                have.setdefault(r["category"], r)
-            for rec in demo_register_rows():
-                if rec["category"] in have and not replace:
-                    kept += 1
-                    continue
-                demo_data.put_entry(conn, rec, actor, org_id, have.get(rec["category"]))
-                added += 1
-        else:
-            said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org_id)}
-            said |= {
-                s for key, x in topics._rows(conn, org_id).items() if x["facts"] for s in topics.TOPIC[key]["steps"]
-            }
-            for section, value in POLICY.items():
-                if section in said and not replace:
-                    kept += 1
-                    continue
-                demo_data.put_answer(conn, section, value, actor, org_id)
-                added += 1
-        storage.audit_put(conn, actor, f"{part}.demo_data", org_id, f"{added} loaded, {kept} kept")
-    return {"added": added, "kept": kept}
+    if part == "register":
+        return demo_company.load_register(actor, org_id)
+    if part == "policy":
+        return demo_company.load_policies(actor, org_id, replace)
+    raise ValueError(part)
 
 
 def data_dir() -> Path:
@@ -365,10 +346,11 @@ def write_database(path: Path, fixed: bool = False, n: int = 2000) -> Path:
     CREATE TABLE legacy_verification (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), otp TEXT, updated_at DATE);
     CREATE TABLE login_events (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), ip_address TEXT, logged_at DATE);
     """)
-    today = date(2026, 12, 1)
+    today = date.today()
+    back = lambda days: (today - timedelta(days=days)).isoformat()
     purpose = "Optional course recommendations"
     for i in range(1, n + 1):
-        created = (today - timedelta(days=30 + (i * 37) % 1400)).isoformat()
+        created = back(30 + (i * 37) % 1400)
         c.execute(
             "INSERT INTO officials VALUES (?,?,?,?,?,?,?)",
             (
@@ -384,12 +366,12 @@ def write_database(path: Path, fixed: bool = False, n: int = 2000) -> Path:
         withdrawn = i % 7 == 0
         c.execute(
             "INSERT INTO consent_records VALUES (?,?,?,?,?,?)",
-            (i, i, purpose, "Withdrawn" if withdrawn else "Granted", "2025-01-10", "2025-03-01" if withdrawn else None),
+            (i, i, purpose, "Withdrawn" if withdrawn else "Granted", back(690), back(640) if withdrawn else None),
         )
         if i % 5 == 0:
             status = "Cancelled" if (fixed and withdrawn) else "Queued"
             c.execute(
-                "INSERT INTO notification_queue VALUES (?,?,?,?,?,?)", (i, i, "Email", purpose, "2025-06-01", status)
+                "INSERT INTO notification_queue VALUES (?,?,?,?,?,?)", (i, i, "Email", purpose, back(548), status)
             )
         if i % 10 == 0:
             ref = "DEMO_REFERENCE_ONLY" if fixed or i % 40 else f"Card {_luhn_card(i)}"
@@ -399,7 +381,7 @@ def write_database(path: Path, fixed: bool = False, n: int = 2000) -> Path:
         if i % 25 == 0:
             c.execute("INSERT INTO legacy_contacts VALUES (?,?,?,?)", (i, i, f"old{i}@academy.example", "Newsletter"))
             c.execute("INSERT INTO legacy_verification VALUES (?,?,?,?)", (i, i, "DISABLED", created))
-        c.execute("INSERT INTO login_events VALUES (?,?,?,?)", (i, i, f"192.0.2.{i % 250}", "2026-11-20"))
+        c.execute("INSERT INTO login_events VALUES (?,?,?,?)", (i, i, f"192.0.2.{i % 250}", back(11)))
     c.commit()
     c.close()
     return path
@@ -499,10 +481,10 @@ def _port() -> int:
     return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
 
 
-def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PASSWORD") -> dict:
-    """The people, products, sources and the document of the demo organisation, without a scan."""
+def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD") -> dict:
+    """The people, products, sources, records, requests and the document of the demo organisation, without a scan."""
+    from . import demo_company, vault
     from . import demo_data as loads
-    from . import vault
 
     d, now, day, actor = data_dir(), time.time(), 86400, ACTOR
     storage._exec("UPDATE orgs SET name=? WHERE id='default'", (ORG,))
@@ -581,12 +563,8 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
     if demo_data:
         load_demo_data("register", actor)
         load_demo_data("policy", actor)
-    plan = (
-        "Breach response plan v2 (fictional demo)\n1. The Head of Security decides that a breach happened.\n"
-        "2. Each affected learner is told without delay (nature, extent, timing, impact, mitigation, contact).\n"
-        "3. The Board is intimated without delay; the detailed report follows within 72 hours (Rule 7(2)(b)).\n"
-        "4. CERT-In is informed within 6 hours where that applies.\n5. Tested in a tabletop exercise on 15 Sep 2026.\n"
-    )
+        demo_company.load_cases(actor)
+    plan = demo_company.breach_plan()
     import hashlib
 
     storage.add_evidence(
@@ -599,24 +577,28 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
             "checklist": [],
             "filename": "breach-plan-v2.txt",
             "media_type": "text/plain",
-            "sha256": hashlib.sha256(plan.encode()).hexdigest(),
-            "content": plan.encode(),
+            "sha256": hashlib.sha256(plan).hexdigest(),
+            "content": plan,
             "owner": "Head of Security",
             "expires_at": time.time() + 365 * day,
         },
         actor,
     )
     say(
-        "Data register and policy: "
-        + ("Academy demo values" if demo_data else "empty (press Load demo data on each page)")
+        "Records: "
+        + (
+            "6 activities, 6 vendors, 1 notice in 2 versions, the policies, 2 requests, 1 breach exercise"
+            if demo_data
+            else "empty (press Load demo data on the Data register and on Policies)"
+        )
         + " · breach plan document"
     )
     return {"sources": sources, "products": [portal, records], "secret": bool(secret), "db_path": db_path}
 
 
-def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=False) -> dict:
-    """Create the demo organisation, sources and scans (demo mode only). The data register and DPDP questionnaire start
-    empty (v3); demo_data=True fills them first, as the "Load demo data" buttons do, so the scans compare with them."""
+def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=True) -> dict:
+    """Create the demo organisation with its systems, records and scans (demo mode only). The records come first, so that
+    the scans compare with them. demo_data=False leaves the records empty."""
     os.environ.setdefault("DPDP_DEMO_SITE", "1")
     if reset:
         say(RESET)
@@ -637,9 +619,10 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     d, port, now, day, actor, db_path = data_dir(), _port(), time.time(), 86400, ACTOR, made["db_path"]
 
     # history: three real scans per demo source, back-dated, improving over time
-    repo_v = {v: write_repo(d / f"history-learner-app-v{v}", v) for v in (1, 2, 3)}
+    # the last scan saw version 2, and version 3 is there now: "Scan again" shows what was repaired since
+    repo_v = {v: write_repo(d / f"history-learner-app-v{v}", v) for v in (1, 2)}
     shared = []  # the latest report of each kind is shared with viewers, read-only (a privacy officer's choice)
-    for n, (v, ago) in enumerate(((1, 60), (2, 30), (3, 7))):
+    for n, (v, ago) in enumerate(((1, 60), (1, 30), (2, 7))):
         last = _run(
             storage,
             app_mod,
@@ -650,7 +633,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
             mode="standard",
         )
     shared.append(last)
-    for v in (1, 2, 3):
+    for v in (1, 2):
         shutil.rmtree(repo_v[v], ignore_errors=True)
     for kind, ago in (("run", 30), ("rescan", 7)):
         _run(storage, app_mod, storage.get_source(api_src), kind, when=now - ago * day, repo=str(d / "learner-api"))
@@ -670,6 +653,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         )
     shared.append(last)
     fixed.unlink(missing_ok=True)
+    write_database(db_path, fixed=True)  # what the last scan saw is what is there now
     say("Database history: 3 scans (quick, standard, after remediation)")
     if website:
         try:

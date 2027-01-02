@@ -12,7 +12,7 @@ from learner_api.database import get_session
 from learner_api.models import ConsentRecord, Learner
 from learner_api.signed_in import get_current_user
 
-NOTICE_VERSION = "2026-11"  # the notice that the pages of the learner app link to
+NOTICE_VERSION = "Version 2"  # the notice that the pages of the learner app link to
 router = APIRouter()
 
 

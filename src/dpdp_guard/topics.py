@@ -345,7 +345,6 @@ def save(
     """Keep the facts of one topic. Who said a fact, and when, changes only together with the fact. tiers: the stricter
     rules for types of data, and the version of them that the person saw. storage.Changed when somebody else saved the topic
     meanwhile."""
-    now = time.time()
     with storage.together() as conn:
         if tiers:
             sql = "SELECT value FROM policy_profile WHERE org_id=? AND section='protection'"
@@ -353,24 +352,32 @@ def save(
             if (storage.version(row["value"]) if row else "") != tiers[1]:
                 raise storage.Changed("protection")
             storage.policy_put(conn, "protection", tiers[0], actor, org_id)
-        was = _rows(conn, org_id).get(topic) or {"facts": {}, "asleep": {}, "mark": ""}
-        if seen is not None and was["mark"] != seen:
-            raise storage.Changed(topic)
-        same = lambda k, v: {x: y for x, y in was["facts"].get(k, {}).items() if x not in ("by", "at")} == v
-        facts = {k: was["facts"][k] if k in was["facts"] and same(k, v) else {**v, "by": actor, "at": now} for k, v in given.items()}  # fmt: skip
-        if facts == was["facts"]:
-            return
-        row = {
-            "org_id": org_id,
-            "topic": topic,
-            "facts": records.text({**was["asleep"], **facts}),
-            "updated_by": actor,
-            "updated_at": now,
-        }
-        records.write(conn, "policy_facts", row)
-        title = {"name": TOPIC[topic]["title"]}
-        before = {**title, "facts": was["facts"]}
-        records.changed(conn, "policy", topic, before, {**title, "facts": facts}, actor, org_id)
+        put(conn, topic, given, actor, org_id, seen)
+
+
+def put(
+    conn, topic: str, given: Mapping[str, dict], actor: str, org_id: str = "default", seen: str | None = None
+) -> None:
+    """save() inside storage.together()."""
+    now = time.time()
+    was = _rows(conn, org_id).get(topic) or {"facts": {}, "asleep": {}, "mark": ""}
+    if seen is not None and was["mark"] != seen:
+        raise storage.Changed(topic)
+    same = lambda k, v: {x: y for x, y in was["facts"].get(k, {}).items() if x not in ("by", "at")} == v
+    facts = {k: was["facts"][k] if k in was["facts"] and same(k, v) else {**v, "by": actor, "at": now} for k, v in given.items()}  # fmt: skip
+    if facts == was["facts"]:
+        return
+    row = {
+        "org_id": org_id,
+        "topic": topic,
+        "facts": records.text({**was["asleep"], **facts}),
+        "updated_by": actor,
+        "updated_at": now,
+    }
+    records.write(conn, "policy_facts", row)
+    title = {"name": TOPIC[topic]["title"]}
+    before = {**title, "facts": was["facts"]}
+    records.changed(conn, "policy", topic, before, {**title, "facts": facts}, actor, org_id)
 
 
 # ---------------------------------------------------------------- facts in the places where the checks look

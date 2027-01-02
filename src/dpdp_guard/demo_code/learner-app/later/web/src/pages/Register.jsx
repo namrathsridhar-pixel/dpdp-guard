@@ -31,7 +31,7 @@ export default function Register() {
     <>
       <h1>Create your learner account</h1>
       <p>
-        We use your name, employee code, official email address and mobile number to create your learner account, enrol you
+        We use your name, employee code, official email and mobile number to create your learner account, enrol you
         in courses and send course updates. See our <a href="https://academy.example/privacy.html">privacy notice</a>.
       </p>
       {wrong && <p role="alert">{wrong}</p>}

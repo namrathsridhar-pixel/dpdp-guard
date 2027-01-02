@@ -2,6 +2,7 @@
 
 import importlib
 import socket
+import time
 
 import pytest
 from helpers import whole
@@ -59,11 +60,15 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     }
     roles = {r for u in storage.list_users() for r in u["roles"]}
     assert roles == {"admin", "compliance_manager", "team_member", "viewer"}
-    # v3: the register and policy start empty; "Load demo data" on each page fills the Academy values
-    assert storage.register_rows() == [] and set(storage.policy_get()) == {"_meta"}
-    assert c.post("/register/demo", follow_redirects=False).status_code == 303
-    assert c.post("/policy/demo", follow_redirects=False).status_code == 303
-    assert len(storage.register_rows()) == 12
+    # the records are there from the start: a page of the demo is never empty
+    from dpdp_guard import activities, notices, vendors
+
+    assert (len(activities.every()), len(vendors.every()), len(notices.every()), len(storage.list_cases())) == (
+        6,
+        6,
+        2,
+        3,
+    )
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["response_days"] == 30
     # three scans of history for every demo source that has one, improving
@@ -83,6 +88,8 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     quick = storage.get_scan(history["Academy database (reporting copy)"][0]["id"])["report"]["assessment_snapshot"]
     assert quick["rating"] == "Limited assessment" and db[1] < db[2]
     assert history["Learner app"][0]["score"] < history["Learner app"][-1]["score"]
+    for name in history:  # what the last scan saw is what is there now, only the learner app was repaired since
+        assert history[name][-1]["created_at"] > time.time() - 8 * 86400, name
 
     pages = (
         [
@@ -90,7 +97,13 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
             "/sources",
             "/products",
             "/register",
+            "/records/vendors",
+            "/records/notices",
             "/policy",
+            "/requests",
+            "/home",
+            "/fix",
+            "/prove",
             "/what-we-check",
             "/how-we-test",
             "/glossary",
@@ -110,10 +123,14 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     prods = c.get("/products").text
     assert "Learner portal" in prods and "Training records" in prods and " ready · " in prods
     reg = c.get("/records/register/entries").text
-    assert "Identifier you issue" in reg or "Device / online identifier" in reg  # left undeclared on purpose
+    assert "Identifier you issue" in reg
     assert "Website history" not in " ".join(lines)  # skipped here; covered by test_demo_website_scan
     said = str([x["evidence"] for x in policy.checks(storage.policy_get())])
-    assert "HelpDesk Cloud: No contract" in said and "Diversity reporting survey: no notice version" in said
+    assert "Sahayo Helpdesk: No contract" in said
+    from dpdp_guard import issues
+
+    found = {i["lead"] for i in issues.every("default") if i["life"] in issues.OPEN}
+    assert {"REG-001", "REG-002"} <= found  # the scans were compared with the records
 
 
 def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):

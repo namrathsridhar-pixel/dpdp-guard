@@ -1,0 +1,326 @@
+"""The records of the demo company: what "Vidya Online Academy", a made-up school for adults, does with personal data.
+
+Six activities with their systems, six vendors, one notice in two versions, the facts of five policies, two requests of
+people and one breach exercise. Every day is counted from today, so the demo looks the same whenever it is loaded. Some
+facts are open on purpose: one vendor has no contract, one activity has no period, people cannot name another person yet.
+
+The names of the vendors are invented. Only types of data, names and days are written here, never a value of a person."""
+
+from __future__ import annotations
+
+import html
+import re
+import time
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from . import activities, activity_form, dates, demo, demo_data, notices, register, storage, topics, vendors
+
+CONSENT, USE, _, EMPLOYMENT = register.BASES[:4]
+NOTICE = "Privacy notice for learners"
+NO = {"pick": topics.NOT}
+DAY = 86400
+# the systems by their place in demo.SEEDED
+SITES, CODE, FILE, SERVER = (0, 1), (2, 3), (4,), (5,)
+
+
+def ago(days: int) -> str:
+    """The day so many days before today. A day to come is a number below zero."""
+    return (date.today() - timedelta(days=days)).isoformat()
+
+
+# ---------------------------------------------------------------- vendors
+def _signed(since: int, ends_in: int, *terms: str) -> dict:
+    """A signed contract. terms: what it asks for, each with its clause."""
+    pages = dict(zip(("safeguards", "breach", "erase", "year"), terms, strict=False))
+    said = {t: {"said": "yes", "page": p} for t, p in pages.items()}
+    return {"contract": "signed", "signed_on": ago(since), "ends_on": ago(-ends_in), "terms": said}
+
+
+def company_vendors() -> dict[str, dict]:
+    """{short name: vendor}. One contract ends in 20 days, one is not there at all."""
+    works = {"role": "handles", "country": "India", "contract": "none", "signed_on": "", "ends_on": "", "terms": {}}
+    vendor = lambda name, does, gets, **more: {
+        **works, "name": name, "does": does, "gets": gets, "contact": "", "words": {}, **more
+    }  # fmt: skip
+    return {
+        "hosting": vendor("Nimbora Hosting", "Runs our servers and backups", ["NAME", "EMAIL", "PHONE", "ISSUED_ID"],
+                          contact="support@nimbora.example", **_signed(400, 695, "clause 7", "clause 9", "clause 11", "clause 12")),
+        "mail": vendor("Dakvani Mail", "Sends our e-mails", ["NAME", "EMAIL"], country="Ireland",
+                       contact="privacy@dakvani.example", **_signed(345, 20, "clause 5", "clause 6", "clause 8")),
+        "sms": vendor("Sandeva SMS", "Sends text messages", ["PHONE"],
+                      contact="help@sandeva.example", **_signed(210, 520, "clause 4", "clause 6", "clause 7", "clause 7")),
+        "payments": vendor("Mudravo Payments", "Takes the course fees", ["NAME", "EMAIL", "CARD", "UPI"],
+                           contact="privacy@mudravo.example", **_signed(300, 795, "clause 8", "clause 10", "clause 12", "clause 13")),
+        "payroll": vendor("Vetano Payroll", "Pays our staff", ["NAME", "BANK", "PAN", "INCOME"],
+                          contact="privacy@vetano.example", **_signed(150, 580, "clause 3", "clause 5", "clause 6", "clause 6")),
+        "helpdesk": vendor("Sahayo Helpdesk", "Keeps the questions of learners", ["NAME", "EMAIL"]),
+    }  # fmt: skip
+
+
+# ---------------------------------------------------------------- activities
+def company_activities(ids: dict[str, str], notice: str, systems: list[str], owner: str) -> list[dict]:
+    """The six activities. ids: {short name of a vendor: its ID}. systems: the IDs of the six systems, "" for one that is
+    not there."""
+    at = lambda *groups: [systems[n] for g in groups for n in g if systems[n]]
+    gets = lambda **v: [{"id": ids[k], "gets": list(types)} for k, types in v.items()]
+    kinds = lambda *types, **why: [
+        activity_form.item(c, why=why.get(c, ""), collected_at="Registration form" if c in _ASKED else "") for c in types
+    ]  # fmt: skip
+    consent = {"basis": CONSENT, "notice": notice, "withdraw_at": "Privacy settings on the website"}
+    period = activities.period
+    return [
+        activity_form.empty(
+            name="Enrol learners", purpose="To create the account and give access to the course", people=["customers"],
+            data=kinds("NAME", "EMAIL", "PHONE", "ISSUED_ID", ISSUED_ID="The office that pays knows its people by this code"),
+            keep=period("3 years after the last course"), agree_at="Registration form", vendors=gets(hosting=("NAME", "EMAIL", "PHONE", "ISSUED_ID")),
+            systems=at(SITES, CODE, FILE), owner_id=owner, decides="no", **consent,
+        ),
+        activity_form.empty(
+            name="Take course payments", purpose="To collect the fee and give a receipt", people=["customers"],
+            data=kinds("NAME", "EMAIL", "CARD", "UPI", CARD="To pay the fee by card", UPI="To pay the fee by UPI"),
+            basis=USE, clause="7(a)", keep=period("1 year after the payment"),
+            longer="Companies Act 2013, section 128(5): books of account", longer_keep=period("8 years after the payment"),
+            vendors=gets(payments=("NAME", "EMAIL", "CARD", "UPI")), systems=at(FILE), decides="no",
+        ),
+        activity_form.empty(
+            name="Send course updates", purpose="To tell learners about dates, results and changes", people=["customers"],
+            data=kinds("NAME", "EMAIL", "PHONE"), keep=period("3 years after the last course"), agree_at="Registration form",
+            vendors=gets(mail=("NAME", "EMAIL"), sms=("PHONE",)), systems=at(CODE, FILE), decides="no", **consent,
+        ),
+        activity_form.empty(
+            name="Answer questions", purpose="To help learners who write to us", people=["customers"], data=kinds("NAME", "EMAIL"),
+            basis=USE, clause="7(a)", keep=period("1 year after the last answer"), vendors=gets(helpdesk=("NAME", "EMAIL")),
+            systems=at(SITES), decides="no",
+        ),
+        activity_form.empty(  # nobody has said for how long
+            name="Issue certificates", purpose="To prove that a learner finished the course", people=["customers"],
+            data=kinds("NAME", "ISSUED_ID", ISSUED_ID="It stands on the certificate"), agree_at="Registration form",
+            vendors=gets(hosting=("NAME", "ISSUED_ID")), systems=at(CODE, FILE), decides="no", **consent,
+        ),
+        activity_form.empty(
+            name="Pay staff", purpose="To pay salaries and the contributions on them", people=["employees"],
+            data=kinds("NAME", "BANK", "PAN", "INCOME", BANK="To pay the salary", PAN="For the tax on the salary", INCOME="The salary itself"),
+            basis=EMPLOYMENT, clause="7(i)", keep=period("8 years after the last salary"), vendors=gets(payroll=("NAME", "BANK", "PAN", "INCOME")),
+            nowhere=True, decides="no",
+        ),
+    ]  # fmt: skip
+
+
+_ASKED = ("NAME", "EMAIL", "PHONE", "ISSUED_ID")  # what the registration form asks for
+
+
+# ---------------------------------------------------------------- the notice, in two versions
+def notice_text(version: str) -> bytes:
+    """The words of the privacy page of the demo website ("before" or "after"), without its menus."""
+    page = (Path(__file__).parent / "demo_site" / version / "privacy.html").read_text(encoding="utf-8")
+    main = re.search(r"(?s)<main.*?</main>", page)
+    lines = re.sub(r"</(?:h\d|p|li|div|section)>", "\n\n", re.sub(r"\s+", " ", main[0] if main else page))
+    words = html.unescape(re.sub(r"<[^>]+>", "", lines))
+    return ("\n\n".join(x.strip() for x in words.splitlines() if x.strip()) + "\n").encode()
+
+
+def company_notices() -> list[tuple[dict, tuple[str, str, bytes]]]:
+    """(the notice, its file) of both versions, the older one first."""
+    notice = lambda version, since, page, **more: (
+        {"name": NOTICE, "version": version, "valid_from": ago(since), "link": "", "answers": {}, **more},
+        (f"privacy-notice-{version.lower().replace(' ', '-')}.txt", "text/plain", notice_text(page)),
+    )
+    return [
+        notice("Version 1", 430, "before", earlier="nobody", earlier_on=""),
+        notice("Version 2", 21, "after", earlier="sent", earlier_on=ago(20)),
+    ]
+
+
+# ---------------------------------------------------------------- the policies
+def company_profile() -> dict:
+    """The organisation profile. The school teaches adults only."""
+    no = dict.fromkeys(("sdf", "body", "benefits", "is_manager", "manager", "exempt"), "no")
+    return {"name": demo.ORG, "sectors": ["education"], "people": ["customers", "employees"], "users": "under_50_lakh",
+            "users_on": ago(35), "abroad": "yes", "countries": "Ireland", **no}  # fmt: skip
+
+
+def company_policies(systems: list[str]) -> dict[str, dict]:
+    """The facts of each policy. systems: as for the activities."""
+    v = lambda value, **more: {"v": value, **more}
+    named = lambda place: systems[place] if systems[place] else ""
+    how = {
+        named(2): {"how": topics.NOT},
+        named(3): {"how": "auto", "on": ago(48)},
+        named(4): {"how": "hand", "on": ago(26)},
+        named(5): {"how": "hand", "on": ago(26)},
+    }
+    how.pop("", None)
+    return {
+        "requests": {
+            "contact_name": v("Priya Menon"), "contact_email": v("dpo@academy.example"),
+            "complaint_email": v("grievance@academy.example"), "reply_days": v(30),
+            "published_at": v("https://academy.example/privacy"), "published": v(["contact", "means", "days"]), "in_replies": v(["yes"]),
+            "see": v("hand", who="Learner support"), "correct": v("product"), "nominate": dict(NO),
+            "id_check": v("A code to the registered e-mail address"),
+        },
+        "consent": {
+            "proof_in": v(named(3) or "The Learner API"), "stop_days": v(2), "stop_who": v("Learner support"),
+            "outside_at": {"pick": "none"},
+        },
+        "security": {
+            "access_checked": v(ago(33)), "logs_months": v(6), "second_step": v("partly"), "trained_on": v(ago(140)),
+            "backup_tested": v(ago(47)), "security_document": v("Information security policy, version 3"),
+            "government": v("Head of Legal"), "secret": v("Head of Legal"), "board_letters": v("Priya Menon"), "devices": v("managed"),
+            "orders_who": v("Head of Legal"), "sector_rule": {"pick": "none"},
+        },
+        "breach": {
+            "leads": v("Head of Security"), "tells_board": v("Priya Menon"), "tells_people": v("Learner support"),
+            "tells_cert": v("Head of Security"), "plan": v(demo.DOCUMENT[0]), "plan_tested": v(ago(EXERCISE)),
+        },
+        "deleting": {**({"deletes": v(how)} if how else {}), "backups_days": v(35)},
+    }  # fmt: skip
+
+
+# ---------------------------------------------------------------- loading
+def _systems(conn, org_id: str) -> list[str]:
+    """The IDs of the six systems of the demo in this organisation, "" for one that is not there."""
+    rows = storage.as_it_stands(conn, "sources", org_id)
+    same = lambda name, target: (r["id"] for r in rows if r["name"] == name and re.fullmatch(target, r["target"] or ""))
+    return [next(same(*seeded), "") for seeded in demo.SEEDED]
+
+
+def load_register(actor: str, org_id: str = "default") -> dict:
+    """The notices, the vendors and the activities, in one save. One with the same name that is there already stays."""
+    added = kept = 0
+    read = []
+    with storage.together() as conn:
+        systems = _systems(conn, org_id)
+        remember = lambda kind, item, body: demo_data.remember(conn, kind, item, body, actor, org_id)
+        newest = ""
+        known = {(n["name"], n["version"]): n["id"] for n in notices._read(conn, org_id)}
+        for body, file in company_notices():
+            if there := known.get((body["name"], body["version"])):
+                newest, kept = there, kept + 1
+                continue
+            newest = notices.put(conn, body, actor, org_id, file=file)
+            remember(
+                "notice", newest, next(notices.said_only(n) for n in notices._read(conn, org_id) if n["id"] == newest)
+            )
+            read.append((newest, file))
+            added += 1
+        ids = {}
+        known = {v["name"]: v["id"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]}
+        for key, body in company_vendors().items():
+            if there := known.get(body["name"]):
+                ids[key], kept = there, kept + 1
+                continue
+            ids[key] = vendors.put(conn, body, actor, org_id)
+            remember(
+                "vendor",
+                ids[key],
+                next(vendors.said_only(v) for v in vendors._read(conn, org_id) if v["id"] == ids[key]),
+            )
+            added += 1
+        names = {activities.title(a) for a in activities._read(conn, org_id)}
+        email = next(mail for sub, _, mail, _ in demo.PEOPLE if sub == "demo-dpo")
+        who = conn.execute("SELECT id FROM users WHERE org_id=? AND email=?", (org_id, email)).fetchone()
+        for body in company_activities(ids, newest, systems, who[0] if who else ""):
+            if body["name"] in names:
+                kept += 1
+                continue
+            aid = activities.put(conn, body, actor, org_id)
+            (new,) = activities._read(conn, org_id, aid)
+            remember("activity", aid, activities.said_only(new))
+            added += 1
+        storage.audit_put(conn, actor, "register.demo_data", org_id, f"{added} loaded, {kept} kept")
+    for nid, (name, media, data) in read:  # the text is really read, as when a person gives the file
+        notices.found(nid, notices.read_file(name, data, media), org_id)
+    return {"added": added, "kept": kept}
+
+
+def load_policies(actor: str, org_id: str = "default", replace: bool = False) -> dict:
+    """The organisation profile and the facts of each policy, in one save. Own answers stay unless replace is True."""
+    added = kept = 0
+    with storage.together() as conn:
+        said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+        facts = topics._rows(conn, org_id)
+        if "profile" in said and not replace:
+            kept += 1
+        else:
+            demo_data.put_answer(conn, "profile", company_profile(), actor, org_id)
+            added += 1
+        for topic, given in company_policies(_systems(conn, org_id)).items():
+            own = topic in facts and facts[topic]["facts"] or said & set(topics.TOPIC[topic]["steps"]) - {"protection"}
+            if own and not replace:
+                kept += 1
+                continue
+            demo_data.put_facts(conn, topic, given, actor, org_id)
+            added += 1
+        storage.audit_put(conn, actor, "policy.demo_data", org_id, f"{added} loaded, {kept} kept")
+    return {"added": added, "kept": kept}
+
+
+# ---------------------------------------------------------------- requests of people, and a breach exercise
+EXERCISE = 38  # days since the breach exercise, and since the plan was tested
+
+
+def company_cases() -> list[dict]:
+    """[{"type", "title", "received": days ago, "steps": [(step, days after that, what was done)], ...}]"""
+    return [
+        {
+            "type": "rights_access", "title": "A learner asks to see their data", "reference": "Request 14", "received": 24,
+            "steps": [("verify", 1, "Code sent to the registered e-mail address"), ("compile", 19, "Learner app, database and e-mail service")],
+        },
+        {
+            "type": "rights_correction", "title": "A learner asks to correct a mobile number", "reference": "Request 15", "received": 6,
+            "steps": [("verify", 1, "Code sent to the registered e-mail address")],
+        },
+        {
+            "type": "breach", "title": "Exercise: a list of learners sent to the wrong address", "reference": "Exercise, no real breach",
+            "received": EXERCISE,
+            "steps": [
+                ("contain", 0.05, "Exercise: the address was blocked and the logs were kept"),
+                ("cert_in", 0.15, "Exercise: the report was written, nothing was sent"),
+                ("inform_people", 0.3, "Exercise: the message was written, nothing was sent"),
+                ("intimate_board", 0.35, "Exercise: the first notice was written, nothing was sent"),
+                ("report_board", 1.9, "Exercise: the report was ready 46 hours after we knew"),
+            ],
+        },
+    ]  # fmt: skip
+
+
+def load_cases(actor: str, org_id: str = "default") -> list[str]:
+    """The requests and the exercise, with the days on which each step was done."""
+    from .app import _case_hours, _case_types
+
+    out = []
+    for c in company_cases():
+        kind = _case_types()[c["type"]]
+        start = time.time() - c["received"] * DAY
+        hours, own = _case_hours(kind, org_id)
+        done = {step: {"by": actor, "at": start + after * DAY, "note": note} for step, after, note in c["steps"]}
+        data: dict[str, Any] = {"reference": c["reference"], "milestones": done} | ({"own_days": own} if own else {})
+        rec = {"type": c["type"], "title": c["title"], "opened_at": start, "aware_at": start, "due_at": start + hours * 3600, "data": data}  # fmt: skip
+        cid = storage.add_case(rec, actor, org_id)
+        label = {m["id"]: m["label"] for m in kind["milestones"]}
+        for step, _, note in c["steps"]:
+            storage.case_event(cid, actor, "step.done", f"{label[step]}: {note}")
+        closed = len(done) == len(kind["milestones"])
+        if closed:
+            storage.case_event(cid, actor, "closed", "All required steps done")
+            storage.update_case(cid, status="closed", closed_at=max(x["at"] for x in done.values()))
+        when = [start, *(x["at"] for x in done.values())]
+        demo_data.put_case(cid, [*when, when[-1] + 60][: len(when) + closed], actor, org_id)
+        out.append(cid)
+    return out
+
+
+def breach_plan() -> bytes:
+    """The breach plan as a document. The day of the exercise is the one of the breach exercise."""
+    return (
+        f"{demo.DOCUMENT[0]}\n{demo.ORG} (a made-up school)\n"
+        "1. The Head of Security decides that a breach happened.\n"
+        "2. Learner support tells each affected learner without delay: what happened, when, how much data, what it can mean for "
+        "them, what we did, what they can do, and whom they can ask.\n"
+        "3. The privacy officer tells the Data Protection Board without delay. The detailed report follows within 72 hours "
+        "(Rule 7(2)(b)).\n"
+        "4. The Head of Security informs CERT-In within 6 hours where that applies.\n"
+        f"5. Last exercise: {dates.day(ago(EXERCISE))}.\n"
+    ).encode()

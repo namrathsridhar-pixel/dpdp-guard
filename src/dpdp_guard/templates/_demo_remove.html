@@ -9,7 +9,7 @@
 {% if p.running %}<div class="callout warn" role="alert"><div>A scan of the demo database is running. Stop it first.</div></div>{% endif %}
 <h3>Will be removed</h3>
 <p>{% if p.gone %}{{ both(p.gone) }}.{% else %}Nothing.{% endif %}</p>
-{% if p.gone %}<details class="xs"><summary>Show the names</summary><p>{% if p.register %}<b>Register:</b> {{ list(p.register) }}. {% endif %}{% if p.policy %}<b>Answers:</b> {{ list(p.policy) }}. {% endif %}{% if p.sources %}<b>Sources:</b> {{ list(p.sources|map(attribute='name')) }}.{% endif %}</p></details>{% endif %}
+{% if p.gone %}<details class="xs"><summary>Show the names</summary><p>{% if p.register %}<b>Register:</b> {{ list(p.register) }}. {% endif %}{% for name, said in (("Activities", p.records.activity), ("Vendors", p.records.vendor), ("Notices", p.records.notice), ("Requests and breaches", p.records.case)) if said %}<b>{{ name }}:</b> {{ list(said) }}. {% endfor %}{% if p.policy %}<b>Answers:</b> {{ list(p.policy) }}. {% endif %}{% if p.sources %}<b>Sources:</b> {{ list(p.sources|map(attribute='name')) }}.{% endif %}</p></details>{% endif %}
 {% if p.back %}<h3>Will be restored</h3>
 <p>{{ both(p.back) }}, which the demo had replaced.</p>
 <details class="xs"><summary>Show the names</summary><p>{{ list(p.back_register + p.back_policy) }}.</p></details>{% endif %}

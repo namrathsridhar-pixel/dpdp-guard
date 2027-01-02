@@ -164,10 +164,9 @@ def main():
         "--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)"
     )
     sd.add_argument(
-        "--demo-data",
-        action="store_true",
-        help="Fill the data register and policies with the demo values first (they start empty)",
+        "--no-records", action="store_true", help="Leave the data register, the policies and the requests empty"
     )
+    sd.add_argument("--demo-data", action="store_true", help=argparse.SUPPRESS)  # what every seed does now
     cl = dms.add_parser("clear", help="Remove the demo data again. What you entered yourself always stays")
     cl.add_argument("--yes", action="store_true", help="Do not ask first. Demo entries that you changed stay")
     a = ap.parse_args()
@@ -178,7 +177,7 @@ def main():
         if a.demo_cmd == "clear":
             sys.exit(_demo_clear(a.yes))
 
-        res = seed(reset=a.reset, website=not a.no_website, demo_data=a.demo_data)
+        res = seed(reset=a.reset, website=not a.no_website, demo_data=not a.no_records)
         sys.exit(0 if res else 1)
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack
