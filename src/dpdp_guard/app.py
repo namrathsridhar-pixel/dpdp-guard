@@ -1843,6 +1843,25 @@ def obligation(request: Request, scan_id: str, oid: str):
 
 STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling columns": 4, "Reading code files": 3}
 STEP_WEIGHT |= {"Reading the files": 3, "Checking the values": 4}
+# What the database scan says while it looks at the values, and how far that step is then. Without this the number fell.
+INNER = {
+    "Reading metadata only (Quick mode)": 0.3,
+    "Looking for links between tables": 0.4,
+    "Searching every row for rare numbers": 0.5,
+    "Counting matching rows": 0.6,
+    "Comparing consent withdrawals and retention periods": 0.75,
+    "Checking what was repaired": 0.8,
+    "Listing rows to fix": 0.85,
+    "Checking database findings": 0.9,
+}
+
+
+def step_shown(row) -> str:
+    """The step of the list that runs now. Some parts of a scan have no line of their own in it."""
+    steps, cur = _steps(row), row.get("step") or ""
+    if cur in INNER and cur not in steps:
+        return next((s for s in ("Sampling columns", "Checking the values") if s in steps), cur)
+    return cur
 
 
 def progress_pct(row) -> int:
@@ -1852,7 +1871,7 @@ def progress_pct(row) -> int:
     if row["status"] == "done":
         return 100
     steps = _steps(row)
-    log, cur = row.get("step_log") or {}, row.get("step") or ""
+    log, cur = row.get("step_log") or {}, step_shown(row)
     total = sum(STEP_WEIGHT.get(x, 1) for x in steps)
     pos = steps.index(cur) if cur in steps else -1
     done = sum(
@@ -1863,7 +1882,7 @@ def progress_pct(row) -> int:
         if cur == "Crawling website":  # count page by page; nothing until the first page is done
             part = (int(m[1]) - 1) / max(int(m[2]), 1) if m else 0
         else:
-            part = 0.3
+            part = INNER.get(row.get("step") or "", 0.3)
         done += STEP_WEIGHT.get(cur, 1) * min(part, 0.95)
     return max(1 if cur != "Queued" else 0, min(99, round(100 * done / total)))
 
@@ -1881,6 +1900,7 @@ def status(request: Request, scan_id: str, after: int = 0, log_after: int = 0):
         "phase": jobs.phase(row),
         "status": row["status"],
         "step": row["step"],
+        "at": step_shown(row),
         "detail": row.get("detail") or "",
         "percent": progress_pct(row),
         "activity": row.get("detail") or row.get("activity") or "",
