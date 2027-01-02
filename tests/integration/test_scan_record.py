@@ -73,7 +73,9 @@ def test_scans_and_issues_tell_the_story(three):
     client, _, sid = three
     html = client.get(f"/systems/{sid}").text
     assert "All scans (3)" in html and re.findall(r"\?scan=(d\d)", html)[:2] == ["d2", "d1"]
-    waiting = client.get(f"/issues?system={sid}&show=waiting").text  # a scan did not find it, and nobody accepted it yet
+    waiting = client.get(
+        f"/issues?system={sid}&show=waiting"
+    ).text  # a scan did not find it, and nobody accepted it yet
     assert "Trackers load before people choose" in waiting
     assert "Trackers load before people choose" not in client.get(f"/issues?system={sid}&show=closed").text
     assert "Trackers load before people choose" not in client.get(f"/issues?system={sid}").text
