@@ -481,6 +481,25 @@ def _port() -> int:
     return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
 
 
+def give_to_team(conn, source_id: str, actor: str, org_id: str = "default"):
+    """Ravi repairs the demo database in the story, so a database that is loaded after the seed is shared with Ravi too.
+    Only with the made-up person of the demo, never with a real one. Part of the save of the database."""
+    from . import auth, storage
+
+    if os.environ.get("DPDP_DEMO_SITE") != "1":
+        return
+    for (uid,) in conn.execute("SELECT id FROM users WHERE sub='demo-eng' AND org_id=?", (org_id,)).fetchall():
+        have = "SELECT 1 FROM grants WHERE user_id=? AND role=? AND scope_type='source' AND scope_id=? AND active=1"
+        if conn.execute(have, (uid, auth.TEAM, source_id)).fetchone():
+            continue
+        conn.execute(
+            "INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
+            "VALUES(?,?,?,'source',?,1,?,?)",
+            (uid, org_id, auth.TEAM, source_id, actor, time.time()),
+        )
+        storage.audit_put(conn, actor, "grant.source", source_id, "with Ravi Kumar")
+
+
 def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD") -> dict:
     """The people, products, sources, records, requests and the document of the demo organisation, without a scan."""
     from . import demo_company, vault

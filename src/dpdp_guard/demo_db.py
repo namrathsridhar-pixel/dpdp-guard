@@ -74,7 +74,7 @@ def _run(scenario, actor, org_id, records):
 
 def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = True) -> dict:
     """Build the data, start the server, fill it and save it as a source. Returns what the page shows."""
-    from . import demo_data, storage, vault
+    from . import demo, demo_data, storage, vault
 
     t0 = time.monotonic()
     file = scenarios.ensure_database(scenario)
@@ -99,6 +99,7 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         known = [s for s in storage.as_it_stands(conn, "sources", org_id) if s["kind"] == "database"]
         old = next((s for s in known if json.loads(s["settings"] or "{}").get("demo_db") == scenario), None)
         sid = demo_data.put_source(conn, NAMES[scenario], target, settings | link, actor, secret, org_id, old)
+        demo.give_to_team(conn, sid, actor, org_id)
         filled = _records(conn, scenario, actor, org_id) if records else False
         storage.audit_put(conn, actor, "demo.database", NAMES[scenario], where)
     tables, rows = _size(file)
@@ -130,8 +131,10 @@ def _records(conn, scenario, actor, org_id) -> bool:
     """Fill the data register and the DPDP questionnaire to match, only when they are empty or hold the other scenario's
     demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
     demo's own register rows still make way."""
-    from . import demo_data, storage, topics
+    from . import activities, demo_data, storage, topics
 
+    if activities._read(conn, org_id):  # the register in its new form: nothing is put beside it
+        return False
     plain = lambda rows: sorted(tuple(str(r.get(k) or "") for k in scenarios._KEYS) for r in rows)
     same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
     mine = storage.as_it_stands(conn, "data_register", org_id)

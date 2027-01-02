@@ -540,7 +540,7 @@ def ensure_database(scenario: str) -> Path:
 def load(scenario: str, actor: str, org_id: str = "default") -> dict:
     """Replace the data register and DPDP questionnaire with the scenario's, and register its database as a saved source.
     The audit log and the histories record it as any other change, and demo_data keeps what stood there before."""
-    from . import demo_data, storage
+    from . import demo, demo_data, storage
 
     if scenario not in SCENARIOS:
         raise ValueError(scenario)
@@ -562,6 +562,7 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
         have = storage.as_it_stands(conn, "sources", org_id)
         old = next((s for s in have if s["target"] == target), None)
         sid = demo_data.put_source(conn, name, target, settings, actor, None, org_id, old)
+        demo.give_to_team(conn, sid, actor, org_id)
         for src in have:  # one scenario at a time: the other one's database is switched off
             if src["target"] in others and src["enabled"]:
                 storage.source_switch(conn, src["id"], False, actor, org_id)

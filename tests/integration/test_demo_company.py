@@ -267,3 +267,33 @@ def test_no_real_name_and_no_value_of_a_person():
     assert all(a.endswith(".example") for a in re.findall(r"[\w.+-]+@([\w.-]+)", text))
     assert not re.search(r"\d{9,}", text)
     assert register.BASES[3].startswith("Employment")
+
+
+@pytest.mark.parametrize("way", ["scenario", "database"])
+def test_ravi_can_open_a_demo_database_that_is_loaded_later(env, monkeypatch, way):
+    """Ravi repairs the demo database in the story, so it is shared with Ravi like the seeded systems. Dev sees only the code,
+    and a real person gets nothing."""
+    from dpdp_guard import demo_db, scenarios
+
+    monkeypatch.setenv("DPDP_DEMO_SITE", "1")
+    monkeypatch.setattr(scenarios, "ROWS", dict.fromkeys(scenarios.ROWS, 300))
+    monkeypatch.setattr(demo_db, "tools", lambda: None)
+    demo.seed_records(env[2], lambda line: None)
+    real = member(env[2], "someone", ["contributor"])["id"]
+    sub = {u["sub"]: u["id"] for u in storage.list_users()}
+    made = scenarios.load("negative", "Asha Rao") if way == "scenario" else demo_db.prepare("negative", "Asha Rao")
+    status = lambda uid: as_user(env, uid).get(f"/systems/{made['source_id']}").status_code  # noqa: E731
+    assert status(sub["demo-eng"]) == 200
+    assert status(sub["demo-dev"]) == 403 and status(real) == 403
+    demo_data.remove("asha")
+    assert not storage.get_source(made["source_id"])  # the sharing of the demo is no decision of a person
+
+
+def test_the_demo_database_leaves_the_activities_of_the_register_alone(env, monkeypatch):
+    from dpdp_guard import demo_db, scenarios
+
+    monkeypatch.setattr(scenarios, "ROWS", dict.fromkeys(scenarios.ROWS, 300))
+    monkeypatch.setattr(demo_db, "tools", lambda: None)
+    demo.load_demo_data("register", "asha")
+    assert demo_db.prepare("negative", "asha")["records"] is False
+    assert len(activities.every()) == 6 and not storage.as_it_stands(storage.db(), "data_register", "default")
