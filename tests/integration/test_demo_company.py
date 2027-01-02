@@ -162,7 +162,7 @@ def test_two_requests_with_days_and_one_closed_breach_exercise(company):
     assert date.fromtimestamp(breach["opened_at"]).isoformat() == day
     from dpdp_guard import dates
 
-    plan = storage.get_evidence(storage.list_evidence()[0]["id"])
+    plan = storage.get_evidence(next(e["id"] for e in storage.list_evidence() if e["title"] == demo.DOCUMENT[0]))
     assert dates.day(day) in bytes(plan["content"]).decode()
 
 
@@ -309,3 +309,48 @@ def test_the_breach_plan_waits_and_holds_what_the_law_asks_for(company):
     for part in ("decides that a breach happened", "Message to each affected person", "First notice to the Board", "Detailed report to the Board", "All our products, systems and vendors"):  # fmt: skip
         assert part in text
     assert "within 72 hours" in " ".join(app.evidence_guide("B3")["items"])
+
+
+def proof_of(oid: str) -> dict:
+    from dpdp_guard import issues, policy, steps
+
+    every = issues.every("default")
+    seen = steps.systems(storage.list_sources())
+    return next(
+        d for d in steps.duties("default", policy.upgraded(storage.policy_get()), every, seen) if d["id"] == oid
+    )
+
+
+def test_two_documents_were_handed_in_by_one_person_and_accepted_by_another(company):
+    from dpdp_guard import app, auth
+
+    who = {u["id"]: u["name"] for u in storage.list_users()}
+    done = [storage.get_evidence(e["id"]) for e in storage.list_evidence() if e["status"] == "accepted"]
+    assert sorted(e["obligation_id"] for e in done) == ["N8", "S7"]
+    for e in done:
+        assert (who[e["created_by_id"]], who[e["reviewed_by_id"]]) == ("Nila Das", "Priya Menon") and not e["alone"]
+        assert auth.can(storage.get_user(e["created_by_id"]), "evidence.submit")
+        assert e["created_at"] < e["reviewed_at"] < time.time()
+        duty = proof_of(e["obligation_id"])
+        assert duty["state"] == "proof" and duty["issues"] == 0 and duty["by"] == "An accepted document"
+        text = storage.get_evidence(e["id"])["content"].decode("utf-8")
+        held = re.findall(r"(?m)^\d+\. ", text)  # one part for each line that the form asks to tick
+        assert len(held) == len(app.evidence_guide(e["obligation_id"])["items"])
+        assert f"[checked: {len(held)} items]" in e["review_note"]
+        assert "made-up school" in text and demo.ORG in text
+
+
+def test_priya_accepts_the_breach_plan_live_and_nila_may_not(company, env):
+    from dpdp_guard import app
+
+    (plan,) = [e for e in storage.list_evidence() if e["status"] == "submitted"]
+    assert proof_of("B3")["state"] == "open" and proof_of("B3")["waiting"] == 1
+    user = {u["name"]: u["id"] for u in storage.list_users()}
+    ticks = {f"check__{n}": "on" for n, _ in enumerate(app.evidence_guide("B3")["items"], 1)}
+    press = lambda name: as_user(env, user[name]).post(  # noqa: E731
+        f"/evidence/{plan['id']}/review", data={"decision": "accepted", **ticks}, follow_redirects=False
+    )
+    assert press("Nila Das").status_code == 403  # whoever handed it in
+    assert press("Ravi Kumar").status_code == 403
+    assert press("Priya Menon").status_code == 303
+    assert proof_of("B3")["state"] == "proof"

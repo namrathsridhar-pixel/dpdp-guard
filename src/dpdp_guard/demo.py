@@ -32,9 +32,10 @@ from pathlib import Path
 
 ORG = "Vidya Online Academy"
 ROOT = Path(__file__).resolve().parents[2]  # repository root for an editable install
-PEOPLE = [  # fictional people: the three roles, and an older role that only reads what was shared
+PEOPLE = [  # fictional people: the three roles, two of them twice, and an older role that only reads what was shared
     ("demo-admin", "Asha Rao", "asha.rao@academy.example", ["admin"]),
     ("demo-dpo", "Priya Menon", "priya.menon@academy.example", ["compliance_manager"]),
+    ("demo-po2", "Nila Das", "nila.das@academy.example", ["compliance_manager"]),  # hands in what Priya accepts
     ("demo-eng", "Ravi Kumar", "ravi.kumar@academy.example", ["team_member"]),
     ("demo-dev", "Dev Singh", "dev.singh@academy.example", ["team_member"]),
     ("demo-cxo", "Meera Iyer", "meera.iyer@academy.example", ["viewer"]),
@@ -44,6 +45,10 @@ PRODUCTS = [
     ("Training records", "Learner, consent, claims and notification databases"),
 ]
 DOCUMENT = ("Breach response plan v2", "Owner: Head of Security. Reviewed yearly.")
+ACCEPTED = [  # the documents that somebody accepted already: title and note
+    ("Security measures and training record", "Owner: Head of Security. Training once a year."),
+    ("Notice to earlier learners, delivery record", "Owner: Learner support."),
+]
 HOST_NOTE = "Academy PostgreSQL for the demo (portable server, port 55432)"
 SEEDED = [  # the sources of `demo seed`: name and target, to recognise them from before demo_data.py existed
     ("Academy website (before fix)", r"http://127\.0\.0\.1:\d+/demo-site/before/"),
@@ -505,9 +510,9 @@ def give_to_team(conn, source_id: str, actor: str, org_id: str = "default"):
         storage.audit_put(conn, actor, "grant.source", source_id, "with Ravi Kumar")
 
 
-def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", link="") -> dict:
+def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", notice_page="") -> dict:
     """The people, products, sources, records, requests and the document of the demo organisation, without a scan.
-    link: the page with the notice, when the demo website runs."""
+    notice_page: the page with the notice, when the demo website runs."""
     from . import demo_company, vault
     from . import demo_data as loads
 
@@ -586,37 +591,18 @@ def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PAS
     say("Products: Learner portal, Training records · 6 sources")
 
     if demo_data:
-        demo_company.load_register(actor, link=link)
+        demo_company.load_register(actor, link=notice_page)
         load_demo_data("policy", actor)
         demo_company.load_cases(actor)
-    plan = demo_company.breach_plan()
-    import hashlib
-
-    storage.add_evidence(
-        {
-            "obligation_id": "B3",
-            "kind": "document",
-            "status": "submitted",  # it waits until somebody accepts it
-            "title": DOCUMENT[0],
-            "note": DOCUMENT[1],
-            "checklist": [],
-            "filename": "breach-plan-v2.txt",
-            "media_type": "text/plain",
-            "sha256": hashlib.sha256(plan).hexdigest(),
-            "content": plan,
-            "owner": "Head of Security",
-            "expires_at": (date.today() + timedelta(days=365 - demo_company.EXERCISE)).isoformat(),
-        },
-        actor,
-    )
+    demo_company.load_documents(accepted=demo_data)
     say(
         "Records: "
         + (
-            "6 activities, 6 vendors, 1 notice in 2 versions, the policies, 2 requests, 1 breach exercise"
+            "6 activities, 6 vendors, 1 notice in 2 versions, the policies, 2 requests, 1 breach exercise, 2 accepted documents"
             if demo_data
             else "empty (press Load demo data on the Data register and on Policies)"
         )
-        + " · breach plan document"
+        + " · 1 breach plan that waits"
     )
     return {"sources": sources, "products": [portal, records], "secret": bool(secret), "db_path": db_path}
 
@@ -645,8 +631,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
             server = _serve_demo_site(port)
         except Exception:  # said below, where the website is scanned
             server = None
-    link = notice_link() if server and server.started else ""
-    made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env, link=link)
+    notice_page = notice_link() if server and server.started else ""
+    made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env, notice_page=notice_page)
     site_before, site_after, repo_src, api_src, sqlite_src, _ = made["sources"]
     d, now, day, actor, db_path = data_dir(), time.time(), 86400, ACTOR, made["db_path"]
 

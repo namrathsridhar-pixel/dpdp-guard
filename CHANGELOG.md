@@ -25,7 +25,8 @@ so the dates below are the dates the work landed, not release dates.
 ### Added
 - **The demo is a whole company now.** `dpdp-guard demo seed` makes an online school for adults: two code repositories that work together, a
   website before and after the repair, six activities, six vendors, a notice in two versions, policies with facts, two requests and one closed
-  exercise. Every day is counted from today. `--no-records` leaves the records out.
+  exercise. Every day is counted from today. `--no-records` leaves the records out. Issues have owners and dates, one repair waits to be
+  accepted, and two documents were handed in by one person and accepted by another.
 - **Several repositories, one product.** Put the repositories of one product together on the page of a system. A record of consent, a way to
   complain or the deletion of old data is then asked once for the product. What another repository has counts only when this code calls it
   and keeps no data of its own, or when a person says so. Else it is a question. A repository that nobody scanned is "Not checked", never

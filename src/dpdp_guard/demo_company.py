@@ -8,6 +8,7 @@ The names of the vendors are invented. Only types of data, names and days are wr
 
 from __future__ import annotations
 
+import hashlib
 import html
 import re
 import time
@@ -383,3 +384,94 @@ The Head of Security informs CERT-In within 6 hours where that applies.
 6. Exercise
 Last exercise: {dates.day(ago(EXERCISE))}.
 """.encode()
+
+
+def training_record() -> bytes:
+    """What the school does to keep data safe, with the last training. The days are those of the facts in the policies."""
+    return f"""{demo.ACCEPTED[0][0]}
+{demo.ORG} (a made-up school)
+
+1. Who may see what
+Each person gets a role: learner support, course team, accounts, or engineering. A role opens only the data that its work
+needs. The Head of Security looks at every role twice a year. Last look: {dates.day(ago(33))}.
+
+2. Who looked at the data
+Each look at the data of a learner is written down. The Head of Security reads these lines on the first Monday of a month.
+
+3. Backups
+A backup is made each night. The last test to bring one back was on {dates.day(ago(47))}. It worked.
+
+4. Training
+Last training: {dates.day(ago(140))}, 90 minutes, in the office and online.
+What it was about: what personal data is, whom to tell about a breach, and never to send a list of learners by e-mail.
+Who came: 34 of 34 people of the staff. Three of them came on the second date, a week later.
+
+5. Last look at this document
+{dates.day(ago(14))}
+
+6. Approved by
+The Head of Security, on {dates.day(ago(14))}.
+
+7. What it covers
+All our products, systems and vendors.
+""".encode()
+
+
+def delivery_record() -> bytes:
+    """The notice to the learners who agreed before the Act: what was sent, to how many people, and when."""
+    return f"""{demo.ACCEPTED[1][0]}
+{demo.ORG} (a made-up school)
+
+1. What was sent
+"{NOTICE}", Version 2, as an e-mail with the whole text. It says which data we use and for what, how to take the consent
+back, how to use the other rights, and how to complain to the Data Protection Board.
+
+2. To whom
+To every learner who agreed before the Act applied: 2,000 people.
+
+3. When and how
+{dates.day(ago(20))}: sent by e-mail to 2,000 learners. 1,962 arrived.
+{dates.day(ago(18))}: sent as a letter to the other 38. All 38 arrived.
+The line for each learner is in the e-mail service and in the post book.
+
+4. Last look at this document
+{dates.day(ago(14))}
+
+5. Approved by
+The Head of Learner support, on {dates.day(ago(14))}.
+
+6. What it covers
+All our courses, products and systems, and the vendors that send our e-mail.
+""".encode()
+
+
+def load_documents(accepted: bool = True) -> None:
+    """Nila hands in the documents. Priya accepts all but the breach plan, which waits. Whoever handed a document in cannot
+    accept it: the same question is asked here as on the page of a duty."""
+    from . import issues
+    from .app import evidence_guide
+
+    people = {u["sub"]: storage.get_user(u["id"]) for u in storage.list_users()}
+    nila, priya = people["demo-po2"], people["demo-dpo"]
+    year = lambda since: ago(since - 365)  # noqa: E731
+    given = [  # the duty, title and note, the file, its text, the owner, until when, handed in and accepted how many days ago
+        ("B3", demo.DOCUMENT, "breach-plan-v2.txt", breach_plan(), "Head of Security", year(EXERCISE), 3, None),
+    ]
+    if accepted:
+        given += [
+            ("S7", demo.ACCEPTED[0], "security-and-training.txt", training_record(), "Head of Security", year(140), 13, 12),
+            ("N8", demo.ACCEPTED[1], "notice-delivery.txt", delivery_record(), "Learner support", year(14), 13, 11),
+        ]  # fmt: skip
+    for duty, (title, note), name, text, owner, until, handed, seen in given:
+        rec = {
+            "obligation_id": duty, "kind": "document", "status": "submitted", "title": title, "note": note, "checklist": [],
+            "filename": name, "media_type": "text/plain", "sha256": hashlib.sha256(text).hexdigest(), "content": text,
+            "owner": owner, "expires_at": until,
+        }  # fmt: skip
+        eid = storage.add_evidence(rec, nila["name"], issues.member_id(nila))
+        storage._exec("UPDATE evidence SET created_at=? WHERE id=?", (time.time() - handed * DAY, eid))
+        if seen is None or issues.same_person(priya, issues.member_id(nila), nila["name"]):
+            continue
+        said = f"[checked: {len(evidence_guide(duty)['items'])} items]"
+        storage.review_evidence(eid, "accepted", said, priya["name"], issues.member_id(priya), False)
+        storage._exec("UPDATE evidence SET reviewed_at=? WHERE id=?", (time.time() - seen * DAY, eid))

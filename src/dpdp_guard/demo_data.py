@@ -416,8 +416,12 @@ def _also(conn, org_id: str) -> list[str]:
         ("People", [r["name"] for r in people if (r["name"], r["email"]) in seeded]),
         ("Products", [r["name"] for r in products if (r["name"], r["description"]) in demo.PRODUCTS]),
         (
-            "Document",
-            one("SELECT title FROM evidence WHERE org_id=? AND title=? AND note=?", org_id, *demo.DOCUMENT)[:1],
+            "Documents",
+            [
+                title
+                for title, note in (demo.DOCUMENT, *demo.ACCEPTED)
+                if one("SELECT title FROM evidence WHERE org_id=? AND title=? AND note=?", org_id, title, note)
+            ],
         ),
     ):
         if names:

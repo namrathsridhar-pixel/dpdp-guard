@@ -485,14 +485,14 @@ def test_demo_clear_removes_what_the_seed_made_and_names_what_stays(store):
     assert len(p["sources"]) == 6
     assert p["also"] == [
         "Organisation name: Vidya Online Academy",
-        "People: Asha Rao, Dev Singh, Meera Iyer, Priya Menon, Ravi Kumar",
+        "People: Asha Rao, Dev Singh, Meera Iyer, Nila Das, Priya Menon, Ravi Kumar",
         "Products: Learner portal, Training records",
-        "Document: Breach response plan v2",
+        "Documents: Breach response plan v2, Security measures and training record, Notice to earlier learners, delivery record",
     ]
     demo_data.remove("asha")
     assert not store.list_sources() and not store.register_rows() and set(store.policy_get()) == {"_meta"}
     assert not store.list_db_hosts()
-    assert len(store.list_users()) == 5 and len(store.products()) == 2 and len(store.list_evidence()) == 1
+    assert len(store.list_users()) == 6 and len(store.products()) == 2 and len(store.list_evidence()) == 3
     assert store.org_name() == demo.ORG
 
 

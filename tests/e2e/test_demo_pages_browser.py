@@ -70,25 +70,22 @@ def test_the_language_of_the_notice_is_read_from_its_page(env, monkeypatch):
     """The link of version 2 is the privacy page of the demo website. Opening it says in which language people read it."""
     from test_demo_seed import free_port
 
-    from dpdp_guard import demo, demo_company, notices, policy
+    from dpdp_guard import demo, notices, policy
 
     monkeypatch.setenv("DPDP_DEMO_SITE", "1")
     port = free_port()
     monkeypatch.setenv("DPDP_DEMO_PORT", str(port))
-    lacks = lambda: [  # noqa: E731
-        n for x in policy.checks(env[2].policy_get()) if x["rule_id"] == "POL-008" for e in x["evidence"]
-        for n in getattr(e, "names", [])
-    ]  # fmt: skip
+    missing = lambda: str([x["evidence"] for x in policy.checks(env[2].policy_get()) if x["rule_id"] == "POL-008"])  # noqa: E731
     server = demo._serve_demo_site(port)
     try:
-        demo_company.load_register("asha", link=demo.notice_link())
+        demo.seed_records(env[2], lambda said: None, notice_page=demo.notice_link())
     finally:
         server.should_exit = True
     new = next(n for n in notices.every() if n["version"] == "Version 2")
     assert new["found"]["from"] == "link" and "English" in new["found"]["languages"]
     assert new["link"].endswith("/demo-site/after/privacy.html") and new["file_name"]
     assert all(p["state"] == "found" for p in new["found"]["points"].values())
-    assert "English or a Schedule 8 language" not in lacks()
+    assert "Standalone" in missing() and "English or a Schedule 8 language" not in missing()
 
 
 def test_a_notice_page_that_does_not_open_leaves_the_text_of_the_file(env, monkeypatch):
