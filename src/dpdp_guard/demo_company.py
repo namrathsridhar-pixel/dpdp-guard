@@ -121,15 +121,15 @@ def notice_text(version: str) -> bytes:
     return ("\n\n".join(x.strip() for x in words.splitlines() if x.strip()) + "\n").encode()
 
 
-def company_notices() -> list[tuple[dict, tuple[str, str, bytes]]]:
-    """(the notice, its file) of both versions, the older one first."""
+def company_notices(link: str = "") -> list[tuple[dict, tuple[str, str, bytes]]]:
+    """(the notice, its file) of both versions, the older one first. link: where version 2 is published."""
     notice = lambda version, since, page, **more: (
-        {"name": NOTICE, "version": version, "valid_from": ago(since), "link": "", "answers": {}, **more},
+        {"name": NOTICE, "version": version, "valid_from": ago(since), "link": "", "answers": {}} | more,
         (f"privacy-notice-{version.lower().replace(' ', '-')}.txt", "text/plain", notice_text(page)),
     )
     return [
         notice("Version 1", 430, "before", earlier="nobody", earlier_on=""),
-        notice("Version 2", 21, "after", earlier="sent", earlier_on=ago(20)),
+        notice("Version 2", 21, "after", earlier="sent", earlier_on=ago(20), link=link),
     ]
 
 
@@ -186,8 +186,9 @@ def _systems(conn, org_id: str) -> list[str]:
     return [next(same(*seeded), "") for seeded in demo.SEEDED]
 
 
-def load_register(actor: str, org_id: str = "default") -> dict:
-    """The notices, the vendors and the activities, in one save. One with the same name that is there already stays."""
+def load_register(actor: str, org_id: str = "default", link: str = "") -> dict:
+    """The notices, the vendors and the activities, in one save. One with the same name that is there already stays.
+    link: the page with version 2 of the notice. It is opened and read, as with the button "Open and read it"."""
     added = kept = 0
     read = []
     with storage.together() as conn:
@@ -195,7 +196,7 @@ def load_register(actor: str, org_id: str = "default") -> dict:
         remember = lambda kind, item, body: demo_data.remember(conn, kind, item, body, actor, org_id)
         newest = ""
         known = {(n["name"], n["version"]): n["id"] for n in notices._read(conn, org_id)}
-        for body, file in company_notices():
+        for body, file in company_notices(link):
             if there := known.get((body["name"], body["version"])):
                 newest, kept = there, kept + 1
                 continue
@@ -203,7 +204,7 @@ def load_register(actor: str, org_id: str = "default") -> dict:
             remember(
                 "notice", newest, next(notices.said_only(n) for n in notices._read(conn, org_id) if n["id"] == newest)
             )
-            read.append((newest, file))
+            read.append((newest, file, body["link"]))
             added += 1
         ids = {}
         known = {v["name"]: v["id"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]}
@@ -230,8 +231,11 @@ def load_register(actor: str, org_id: str = "default") -> dict:
             remember("activity", aid, activities.said_only(new))
             added += 1
         storage.audit_put(conn, actor, "register.demo_data", org_id, f"{added} loaded, {kept} kept")
-    for nid, (name, media, data) in read:  # the text is really read, as when a person gives the file
-        notices.found(nid, notices.read_file(name, data, media), org_id)
+    for nid, (name, media, data), page in read:  # the text is really read, as when a person gives the file or the link
+        what = notices.read_link(page) if page else {}
+        if what.get("state") != "done":
+            what = notices.read_file(name, data, media)
+        notices.found(nid, what, org_id)
     return {"added": added, "kept": kept}
 
 
@@ -312,15 +316,70 @@ def load_cases(actor: str, org_id: str = "default") -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- who repairs what
+WORK: list[dict[str, Any]] = [  # an open issue: who gets it, how many days ago, and the last day (days from today)
+    {"who": "demo-eng", "rule": "DB-RET-002", "system": "Academy database (reporting copy)", "given": 16, "due": -2},
+    {"who": "demo-eng", "rule": "DB-RET-001", "system": "Academy database (reporting copy)", "given": 2, "due": 4},
+    {"who": "demo-eng", "rule": "DB-SEC-002", "system": "Academy database (reporting copy)", "given": 2, "due": 18},
+    {"who": "demo-dev", "rule": "CODE-SEC-002", "system": "Learner app", "given": 6, "due": 8},
+    {"who": "demo-dev", "rule": "CODE-RET-001", "system": "Learner app", "given": 6, "due": 22},
+]
+REPAIRED = {"who": "demo-eng", "rule": "DB-SEC-001", "system": "Academy database (reporting copy)", "given": 19, "due": -5, "repaired": 4}  # fmt: skip
+
+
+def _step(issue: dict, days: float, **note):
+    """The day on which the last step of an issue was done. The audit log keeps the time at which the demo was loaded."""
+    at = time.time() - days * DAY
+    with storage.together() as conn:
+        last = "SELECT MAX(rowid) FROM issue_events WHERE issue=?"
+        conn.execute(f"UPDATE issue_events SET at=? WHERE rowid=({last})", (at, issue["id"]))
+        if note.get("repaired"):
+            conn.execute("UPDATE issue_notes SET repaired_at=? WHERE issue=?", (at, issue["id"]))
+
+
+def give(work: list[dict[str, Any]], org_id: str = "default") -> list[str]:
+    """Priya gives open issues to people, and whoever repaired one says so, both through the functions of the page of an
+    issue. An issue that no scan found is left out. What a later scan says is for that scan alone."""
+    from . import issues
+
+    people = {u["sub"]: storage.get_user(u["id"]) for u in storage.list_users(org_id)}
+    out = []
+    for w in work:
+        open_ = [i for i in issues.every(org_id) if i["open"] and i["lead"] == w["rule"] and i["system"] == w["system"]]
+        for i in open_[:1]:
+            issues.assign(i, people["demo-dpo"], people[w["who"]]["id"], ago(-w["due"]))
+            _step(i, w["given"])
+            if "repaired" in w:
+                issues.repaired(i, people[w["who"]])
+                _step(i, w["repaired"], repaired=True)
+            out.append(i["id"])
+    return out
+
+
 def breach_plan() -> bytes:
-    """The breach plan as a document. The day of the exercise is the one of the breach exercise."""
-    return (
-        f"{demo.DOCUMENT[0]}\n{demo.ORG} (a made-up school)\n"
-        "1. The Head of Security decides that a breach happened.\n"
-        "2. Learner support tells each affected learner without delay: what happened, when, how much data, what it can mean for "
-        "them, what we did, what they can do, and whom they can ask.\n"
-        "3. The privacy officer tells the Data Protection Board without delay. The detailed report follows within 72 hours "
-        "(Rule 7(2)(b)).\n"
-        "4. The Head of Security informs CERT-In within 6 hours where that applies.\n"
-        f"5. Last exercise: {dates.day(ago(EXERCISE))}.\n"
-    ).encode()
+    """The breach plan as a document, with each part that Rule 7 asks for. The day of the exercise is the one of the breach
+    exercise."""
+    return f"""{demo.DOCUMENT[0]}
+{demo.ORG} (a made-up school)
+Owner: Head of Security. Last look: {dates.day(ago(EXERCISE))}. All our products, systems and vendors are covered.
+
+1. Who decides
+The Head of Security decides that a breach happened. The privacy officer tells the people and the Data Protection Board.
+
+2. Message to each affected person, without delay
+What happened, how much data, when and where. What it can mean for you. What we did about it. What you can do to stay safe.
+Write to dpo@academy.example, the privacy officer, with your questions.
+
+3. First notice to the Board, without delay
+What happened, how much data, when and where, and what it will probably lead to.
+
+4. Detailed report to the Board, within 72 hours after we know of it (Rule 7(2)(b))
+The facts and the reasons. What we did and will do against the risk. What we know about who caused it. What we do so that it
+does not happen again. How we told the affected people.
+
+5. Another law
+The Head of Security informs CERT-In within 6 hours where that applies.
+
+6. Exercise
+Last exercise: {dates.day(ago(EXERCISE))}.
+""".encode()

@@ -132,7 +132,7 @@ def test_the_code_really_works(code, name, tmp_path):
         env.pop(key, None)
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
     folder = shutil.copytree(code[name], tmp_path / "code")  # the app writes its log there
-    done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, timeout=120)
+    done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert done.returncode == 0, done.stdout[-1500:]
 
 

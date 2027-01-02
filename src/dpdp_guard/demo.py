@@ -481,6 +481,11 @@ def _port() -> int:
     return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
 
 
+def notice_link() -> str:
+    """Where version 2 of the notice of the school is published: the repaired demo website."""
+    return f"http://127.0.0.1:{_port()}/demo-site/after/privacy.html"
+
+
 def give_to_team(conn, source_id: str, actor: str, org_id: str = "default"):
     """Ravi repairs the demo database in the story, so a database that is loaded after the seed is shared with Ravi too.
     Only with the made-up person of the demo, never with a real one. Part of the save of the database."""
@@ -500,8 +505,9 @@ def give_to_team(conn, source_id: str, actor: str, org_id: str = "default"):
         storage.audit_put(conn, actor, "grant.source", source_id, "with Ravi Kumar")
 
 
-def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD") -> dict:
-    """The people, products, sources, records, requests and the document of the demo organisation, without a scan."""
+def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", link="") -> dict:
+    """The people, products, sources, records, requests and the document of the demo organisation, without a scan.
+    link: the page with the notice, when the demo website runs."""
     from . import demo_company, vault
     from . import demo_data as loads
 
@@ -580,7 +586,7 @@ def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PAS
     say("Products: Learner portal, Training records · 6 sources")
 
     if demo_data:
-        load_demo_data("register", actor)
+        demo_company.load_register(actor, link=link)
         load_demo_data("policy", actor)
         demo_company.load_cases(actor)
     plan = demo_company.breach_plan()
@@ -590,7 +596,7 @@ def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PAS
         {
             "obligation_id": "B3",
             "kind": "document",
-            "status": "pending",
+            "status": "submitted",  # it waits until somebody accepts it
             "title": DOCUMENT[0],
             "note": DOCUMENT[1],
             "checklist": [],
@@ -599,7 +605,7 @@ def seed_records(storage, say, demo_data=True, pg_password_env="DPDP_DEMO_PG_PAS
             "sha256": hashlib.sha256(plan).hexdigest(),
             "content": plan,
             "owner": "Head of Security",
-            "expires_at": time.time() + 365 * day,
+            "expires_at": (date.today() + timedelta(days=365 - demo_company.EXERCISE)).isoformat(),
         },
         actor,
     )
@@ -627,15 +633,22 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     import importlib
 
     from . import app as app_mod
-    from . import storage
+    from . import demo_company, storage
 
     storage = importlib.reload(storage)
     if storage.list_sources():
         say("The demo organisation already exists. Use --reset to start again.")
         return {"skipped": True}
-    made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env)
+    port, server = _port(), None
+    if website:
+        try:
+            server = _serve_demo_site(port)
+        except Exception:  # said below, where the website is scanned
+            server = None
+    link = notice_link() if server and server.started else ""
+    made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env, link=link)
     site_before, site_after, repo_src, api_src, sqlite_src, _ = made["sources"]
-    d, port, now, day, actor, db_path = data_dir(), _port(), time.time(), 86400, ACTOR, made["db_path"]
+    d, now, day, actor, db_path = data_dir(), time.time(), 86400, ACTOR, made["db_path"]
 
     # history: three real scans per demo source, back-dated, improving over time
     # the last scan saw version 2, and version 3 is there now: "Scan again" shows what was repaired since
@@ -660,6 +673,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     fixed = write_database(d / "academy-reporting-fixed.db", fixed=True)
     policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
     for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):
+        if n == 2:  # between the second and the third scan, as it is in real work
+            demo_company.give([demo_company.REPAIRED])
         last = _run(
             storage,
             app_mod,
@@ -676,7 +691,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     say("Database history: 3 scans (quick, standard, after remediation)")
     if website:
         try:
-            server = _serve_demo_site(port)
+            server = server or _serve_demo_site(port)
             for sid, ver in ((site_before, "before"), (site_after, "after")):
                 src = storage.get_source(sid)
                 for n, (mode, ago) in enumerate((("quick", 50), ("standard", 20), ("standard", 2))):
@@ -700,6 +715,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
                 f"Website history skipped ({type(e).__name__}). Install Chromium with `python -m playwright install "
                 f"chromium`, stop anything on port {port}, then run the seed again with --reset."
             )
+    given = demo_company.give(demo_company.WORK)
+    say(f"Issues: {len(given)} given to Ravi and Dev, and one repair waits for Priya")
     for scan_id in shared:
         storage.set_shared(scan_id, True)
         storage.audit(actor, "scan.shared", scan_id, "Shared with viewers (demo seed)")

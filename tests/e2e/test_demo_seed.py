@@ -189,3 +189,45 @@ def test_demo_website_scan_reaches_only_the_demo_site(seeded):
     assert not is_demo_site(f"http://127.0.0.1:{port}/admin/users")  # only the demo path
     assert not is_demo_site(f"http://127.0.0.1:{port + 1}/demo-site/after/")  # only the app's own port
     assert destination_decision("http://10.0.0.5/demo-site/x", set(), False)  # other private hosts stay blocked
+
+
+def test_real_open_issues_have_an_owner_and_a_day(seeded):
+    """Given out through issues.assign, as on the page of an issue. The last day of each is counted from today."""
+    from datetime import date, timedelta
+
+    from dpdp_guard import issues
+
+    day = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+    owned = {"Ravi Kumar": [], "Dev Singh": []}
+    for i in issues.every("default"):
+        if i["open"] and i["owner"]:
+            owned[i["owner"]].append(i)
+    ravi, dev = owned["Ravi Kumar"], owned["Dev Singh"]
+    assert len(ravi) == 3 and len(dev) == 2
+    assert sorted(i["due"] for i in ravi)[0] == day(-2)
+    assert day(0) < sorted(i["due"] for i in ravi)[1] <= day(6)
+    assert sum(i["due"] < day(0) for i in [*ravi, *dev]) == 1  # one is late, not more
+    assert {i["kind"] for i in dev} == {"code"}
+    for i in [*ravi, *dev]:
+        given = [h for h in issues.history(i, "default") if h["what"] == "Assigned"]
+        assert [h["who"] for h in given] == ["Priya Menon"]
+        assert i["first"] < given[0]["at"] < time.time()  # found first, then given to somebody
+        assert i["due"] > date.fromtimestamp(given[0]["at"]).isoformat()
+    assert not [i for i in issues.every("default") if "Aadhaar" in i["title"] and i["owner"] and i["open"]]
+
+
+def test_one_repair_of_ravi_waits_for_priya(seeded, monkeypatch):
+    """Ravi marked it as repaired between two scans, and the later scan, a real one, did not find it any more."""
+    from dpdp_guard import issues
+
+    monkeypatch.setenv("DPDP_DEMO_ROLES", "1")  # each person signs in alone, as in the demo
+    storage = seeded[0]
+    who = {u["name"]: storage.get_user(u["id"]) for u in storage.list_users()}
+    (i,) = [x for x in issues.every("default") if x["note"].get("repaired_by")]
+    assert i["state"] == "checked" and i["life"] == "fixed" and i["owner"] == "Ravi Kumar"
+    told = [h["what"] for h in reversed(issues.history(i, "default"))]
+    assert told == ["Found by a scan", "Assigned", "Marked as repaired", "A scan did not find it any more"]
+    with pytest.raises(issues.Refused):
+        issues.accept(i, who["Ravi Kumar"])
+    issues.accept(i, who["Priya Menon"])
+    assert next(x for x in issues.every("default") if x["id"] == i["id"])["state"] == "accepted"

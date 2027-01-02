@@ -297,3 +297,15 @@ def test_the_demo_database_leaves_the_activities_of_the_register_alone(env, monk
     demo.load_demo_data("register", "asha")
     assert demo_db.prepare("negative", "asha")["records"] is False
     assert len(activities.every()) == 6 and not storage.as_it_stands(storage.db(), "data_register", "default")
+
+
+def test_the_breach_plan_waits_and_holds_what_the_law_asks_for(company):
+    """Status "submitted" is what the page shows with the form to accept it. A day without a time, so that it can end."""
+    from dpdp_guard import app
+
+    (plan,) = [e for e in storage.list_evidence() if e["title"] == demo.DOCUMENT[0]]
+    assert plan["status"] == "submitted" and date.fromisoformat(plan["expires_at"]) > date.today()
+    text = storage.get_evidence(plan["id"])["content"].decode("utf-8")
+    for part in ("decides that a breach happened", "Message to each affected person", "First notice to the Board", "Detailed report to the Board", "All our products, systems and vendors"):  # fmt: skip
+        assert part in text
+    assert "within 72 hours" in " ".join(app.evidence_guide("B3")["items"])
