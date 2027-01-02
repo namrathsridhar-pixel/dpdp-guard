@@ -209,6 +209,13 @@ def _below(pid: int) -> dict[int, int]:
     return out
 
 
+def _runs(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text(errors="replace").rpartition(")")[2].split()[0] != "Z"
+    except OSError:
+        return False
+
+
 def _memory(pid: int) -> int:
     return sum(_below(pid).values())  # on Windows the system itself keeps the limit (limit_job)
 
@@ -238,6 +245,9 @@ def _end(proc) -> None:
         for pid in family:
             with contextlib.suppress(OSError):
                 os.kill(pid, signal.SIGKILL)
+        end = time.monotonic() + 5  # they are ended, and not only told to end: the folder is deleted next
+        while any(p != proc.pid and _runs(p) for p in family) and time.monotonic() < end:
+            time.sleep(0.02)
     with contextlib.suppress(OSError):
         proc.kill()
     with contextlib.suppress(subprocess.TimeoutExpired):
